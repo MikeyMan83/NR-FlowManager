@@ -1,4 +1,4 @@
 {
-  "version": "0.2.0",
-  "notes": "Per-flow [Update ...] buttons wired into each flow's own updater; 5th registry entry + status line for the manager itself; [Update manager] self-update (download, validate, palette pre-flight, snapshot, atomic POST /flows with rev - WP-tab pattern)."
+  "version": "0.2.1",
+  "notes": "The check status line ends with a \"· checked <d-m hh:mm>\" stamp (local host time), so the dashboard shows when the report ran. First live ride for the [Update manager] self-update."
 }

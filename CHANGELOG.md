@@ -1,3 +1,16 @@
+## [0.2.1] - 2026-12-10
+
+### Added
+
+- The check status line ends with a "· checked <d-m hh:mm>" stamp (local host time): `Checked 5 flow(s): 0 update(s) available · checked 10-12 21:41.` The stamp makes a fresh check visually distinguishable from a boot-restored report, and after a self-update it is the visible proof that the new code is live (not just the version marker).
+
+### Purpose
+
+- This is the first live ride for the [Update manager] self-update: v0.2.0's deploy path has only run against mocked HTTP (check-sim scenario F). Per the working rule that the first real press finds live-only bugs (v0.1.0's ret:'obj' lesson), the smallest real change ships first to prove the whole loop: press, compare, download, validate, palette pre-flight, snapshot, atomic POST /flows, restart, boot verdict.
+
+### Verified
+
+- Harness 292 -> 293, check-sim 94 -> 95 (status assertions now prefix-based + checked-stamp format check; all manager version fixtures bumped to 0.2.1, self-update scenarios run against the real 0.2.1 tab file).
 ## [0.2.0] - 2026-12-10
 
 ### Added
