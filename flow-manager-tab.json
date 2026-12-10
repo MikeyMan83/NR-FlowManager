@@ -4,7 +4,7 @@
     "type": "tab",
     "label": "Flow manager",
     "disabled": false,
-    "info": "NR-FlowManager (github.com/MikeyMan83/NR-FlowManager) - Flow manager, v0.2.2. Watches the flows in the registry (flows.json in this repo): [Check all flows] fetches each flow's version.json from GitHub and reads the installed versions from the live flows via ONE read-only GET /flows. The per-flow [Update ...] buttons drive each flow's own updater with its own button message (cross-tab wires). [Update manager] self-updates this tab from the repo (validate + palette pre-flight + snapshot + atomic POST /flows, WP-tab pattern). Env: FM_ADMIN_BASE (default http://127.0.0.1:1880); FM_ADMIN_USER / FM_ADMIN_PASS only when adminAuth is enabled.",
+    "info": "NR-FlowManager (github.com/MikeyMan83/NR-FlowManager) - Flow manager, v0.3.0. Watches the flows in the registry (flows.json in this repo): [Check all flows] fetches each flow's version.json from GitHub and reads the installed versions from the live flows via ONE read-only GET /flows. The per-flow [Update ...] buttons drive each flow's own updater with its own button message. v0.3.0 absorbs the WP update tab's machine: the fm.wp* cluster on this tab updates Ed's HeishaMoNR flow package ([Check HeishaMoNR], then [Update HeishaMoNR]) and carries the global-context backup/restore chain ([Back up settings] / [Restore backup] / [Download flows]); the old WP Update tab keeps running in parallel, untouched, until removal. [Update manager] self-updates this tab from the repo (validate + palette pre-flight + snapshot + atomic POST /flows, WP-tab pattern). Env: FM_ADMIN_BASE (default http://127.0.0.1:1880); FM_ADMIN_USER / FM_ADMIN_PASS only when adminAuth is enabled.",
     "env": []
   },
   {
@@ -77,7 +77,7 @@
         "fm.toast"
       ]
     ],
-    "func": "// NR-FlowManager - fm.brain (v0.2.2)\n// v0.2.2 (live-found on the first real self-update): use the DEFAULT context\n// store (memory flow context survives redeploys on this instance; the named\n// file store does not exist and its writes were silently dropped), clear an\n// orphaned phase-deploy state when a check is pressed, and silently ignore a\n// stray deploy POST response surfacing in a fresh instance.\n// v0.2.1: the check status line ends with a \"· checked <d-m hh:mm>\" stamp\n// (local host time), so the dashboard shows WHEN the report ran.\n// [Check all flows]: fetch the registry (flows.json in this repo), fetch each\n// flow's version.json from GitHub (the remote version), read every installed\n// version from the live flows via ONE read-only GET /flows, and report one\n// status line per flow plus a summary. The 5th registry entry is the manager\n// itself. The check never POSTs and never deploys.\n// [Update manager]: self-update, pattern after the WP tab [Update tab] and the\n// somfyupd.brain deploy contract: GET /flows (fresh rev + live marker),\n// version.json compare, download + validate flow-manager-tab.json (fm.* ids\n// only), palette pre-flight, pre-deploy snapshot, atomic POST /flows with rev\n// (v2 API, full deployment type). The deploy restarts the flows and usually\n// kills this node before the response lands, so FM_selfPending is written\n// BEFORE the POST and fm.verfn turns it into the boot verdict (Somfy v0.7.15\n// in-flight marker pattern).\n// The per-flow [Update ...] buttons on this tab are wired straight into each\n// flow's own updater entry node and never pass through this brain.\nconst REPO = 'MikeyMan83/NR-FlowManager';\nconst API = 'https://api.github.com/repos/';\nconst APIH = { 'Accept': 'application/vnd.github+json', 'Cache-Control': 'no-cache', 'User-Agent': 'NR-FlowManager' };\nconst MAX_LINES = 5; // v0.2.0: four watched flows + the manager itself\nconst adminBase = env.get('FM_ADMIN_BASE') || 'http://127.0.0.1:1880';\nconst adminUser = env.get('FM_ADMIN_USER') || '';\nconst adminPass = env.get('FM_ADMIN_PASS') || '';\n\nconst st = context.get('st') || {};\nconst save = () => context.set('st', st);\nconst out = (a, b, c, d, e, f, g) => [a, b, c, d, e, f, g];\n\nfunction fail(t) {\n    st.check = null; save();\n    const status = 'Check failed: ' + t;\n    context.set('FM_lastCheck', { status: status, at: new Date().toISOString() });\n    return out(null, null, null, null, null, null, { payload: status });\n}\nfunction selfFail(t) {\n    st.self = null; save();\n    context.set('FM_selfPending', null);\n    return out(null, null, null, null, null, { payload: 'update failed (' + t + ')' }, { payload: 'Manager self-update failed: ' + t + '. Nothing changed.' });\n}\nfunction body(p, what) {\n    // ret:'obj' on fm.http means successful responses arrive ALREADY PARSED;\n    // only parse strings (v0.1.1: v0.1.0 JSON.parse'd objects and failed with\n    // \"is not valid JSON\" on the very first GitHub call).\n    if (p && typeof p === 'object') return p;\n    let o; try { o = JSON.parse(p); } catch (e) { throw new Error(what + ' is not valid JSON'); }\n    return o;\n}\nfunction envelope(p, what) { // GitHub contents API: {content: base64, encoding}\n    let o = body(p, what);\n    if (o && !o.version && typeof o.content === 'string') {\n        try { o = JSON.parse(Buffer.from(o.content.replace(/\\s+/g, ''), 'base64').toString('utf8')); }\n        catch (e) { throw new Error(what + ' decode failed'); }\n    }\n    return o;\n}\nfunction semverNewer(a, b) {\n    const pa = String(a).split('.').map(Number), pb = String(b).split('.').map(Number);\n    for (let i = 0; i < 3; i++) { const d = (pa[i] || 0) - (pb[i] || 0); if (d) return d > 0; }\n    return false;\n}\nfunction extractOne(marker, flows) {\n    const n = flows.find(f => f && f.id === marker.id);\n    if (!n) return null;\n    if (marker.kind === 'tab-info') {\n        const m = String(n.info || '').match(/v(\\d+\\.\\d+\\.\\d+)/);\n        return m ? m[1] : null;\n    }\n    if (marker.kind === 'tab-field') {\n        const v = n[marker.field || 'version'];\n        return v == null ? null : String(v);\n    }\n    if (marker.kind === 'field-version') {\n        // a plain registered field whose text CONTAINS the version (e.g. the\n        // WP tab boot inject payload 'Running tab version 4.12.14.')\n        const v = n[marker.field || 'payload'];\n        if (typeof v !== 'string') return null;\n        const m = v.match(/(\\d+\\.\\d+\\.\\d+)/);\n        return m ? m[1] : null;\n    }\n    if (marker.kind === 'inject-payload') {\n        const p = (n.props || []).find(x => x && x.p === 'payload');\n        return p && p.v != null ? String(p.v) : null;\n    }\n    return null;\n}\nfunction extract(marker, flows) {\n    // primary marker first, then its fallback: an editor Deploy strips\n    // unregistered fields from tab nodes (WP tab v4.12.8 lesson), so a marker\n    // can name a deploy-proof fallback like the boot inject payload.\n    const v = extractOne(marker, flows);\n    if (v !== null && v !== undefined && v !== '') return v;\n    if (marker && marker.fallback) return extractOne(marker.fallback, flows);\n    return null;\n}\nfunction line(res) {\n    if (res.err) return 'check failed (' + res.err + ')';\n    if (!res.remote) return 'check failed (no remote version)';\n    if (!res.installed) return res.remote + ' · not found in live flows';\n    if (semverNewer(res.remote, res.installed)) return res.remote + ' · UPDATE AVAILABLE';\n    if (res.remote === res.installed) return res.remote + ' · up to date';\n    return res.installed + ' (newer than ' + res.remote + ')';\n}\nfunction stamp() {\n    // local host time, dashboard-facing (v0.2.1)\n    const d = new Date();\n    const p = (n) => (n < 10 ? '0' + n : '' + n);\n    return d.getDate() + '-' + (d.getMonth() + 1) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());\n}\nfunction adminGet(path, token) {\n    const h = { 'Accept': 'application/json', 'Node-RED-API-Version': 'v2' };\n    if (token) h['Authorization'] = 'Bearer ' + token;\n    return { method: 'GET', url: adminBase + path, payload: '', headers: h };\n}\nfunction tokenReq() {\n    return { method: 'POST', url: adminBase + '/auth/token', payload: JSON.stringify({ client_id: 'node-red-admin', grant_type: 'password', username: adminUser, password: adminPass }), headers: { 'Content-Type': 'application/json' } };\n}\n\n// network-level errors arrive via fm.catch (msg.error, no statusCode)\nif (msg.error && msg.statusCode === undefined) {\n    const where = (st.self ? 'self:' + st.self.phase : (st.check ? st.check.phase : 'start'));\n    const t = 'network error (' + where + '): ' + (msg.error.message || msg.error);\n    return st.self ? selfFail(t) : fail(t);\n}\n\n// ---- [Check all flows] button ----\nif (msg.payload === 'check') {\n    if (st.self) {\n        if (st.self.phase === 'deploy') {\n            // orphan: a deploy POST was issued in an earlier instance life and\n            // the restart swallowed its response (memory flow context SURVIVES\n            // redeploys, so the machine state outlives its node). The pending\n            // marker + fm.verfn carry the verdict; do not block the check.\n            st.self = null; save();\n        } else {\n            return out(null, null, null, null, null, null, { payload: 'Self-update in progress - press [Check all flows] again when it finishes.' });\n        }\n    }\n    st.check = { phase: 'registry', idx: 0, results: [] };\n    save();\n    return out(\n        { method: 'GET', url: API + REPO + '/contents/flows.json', payload: '', headers: APIH },\n        null, null, null, null, null, { payload: 'Fetching the flow registry...' }\n    );\n}\n\n// ---- [Update manager] button (self-update) ----\nif (msg.payload === 'selfupdate') {\n    if (st.check) {\n        return out(null, null, null, null, null, null, { payload: 'A check is in progress - press [Update manager] again when it finishes.' });\n    }\n    st.self = { phase: 'flows', token: null, back: null, lastReq: null };\n    save();\n    const r = adminGet('/flows', null);\n    st.self.lastReq = r; save();\n    return out(\n        r,\n        null, null, null, null, { payload: 'reading the live flows (read-only)...' }, { payload: 'Checking the manager repo for updates...' }\n    );\n}\n\n// ========================================================================\n// self-update machine (state in st.self; one response per phase)\n// ========================================================================\nconst sf = st.self;\nif (sf) {\n    // ---- phase: admin login (reached on 401 from any admin request) ----\n    if (sf.phase === 'token') {\n        if (msg.statusCode !== 200) return selfFail('admin login HTTP ' + msg.statusCode);\n        let t;\n        try { t = body(msg.payload, 'token response'); } catch (e) { return selfFail(e.message); }\n        if (!t.access_token) return selfFail('no access_token in admin login response');\n        sf.token = t.access_token; sf.phase = sf.back || 'flows'; save();\n        sf.lastReq.headers = sf.lastReq.headers || {};\n        sf.lastReq.headers['Authorization'] = 'Bearer ' + sf.token;\n        return out(\n            sf.lastReq,\n            null, null, null, null, { payload: 'authenticated, continuing...' }, { payload: 'Authenticated with the Admin API; continuing...' }\n        );\n    }\n    if (msg.statusCode === 401 && (sf.phase === 'flows' || sf.phase === 'palette')) {\n        if (!adminUser || !adminPass) {\n            return selfFail('admin login required but no credentials (set FM_ADMIN_USER / FM_ADMIN_PASS)');\n        }\n        sf.back = sf.phase; sf.phase = 'token'; save();\n        return out(\n            tokenReq(),\n            null, null, null, null, { payload: 'authenticating...' }, { payload: 'Authenticating with the Admin API...' }\n        );\n    }\n\n    // ---- phase: live flows (fresh rev + live marker + snapshot) ----\n    if (sf.phase === 'flows') {\n        if (msg.statusCode !== 200) return selfFail('GET /flows HTTP ' + msg.statusCode);\n        let o;\n        try { o = body(msg.payload, 'live flows'); } catch (e) { return selfFail(e.message); }\n        const live = Array.isArray(o) ? o : (Array.isArray(o.flows) ? o.flows : null);\n        if (!live) return selfFail('live flows not an array');\n        const rev = Array.isArray(o) ? null : o.rev;\n        if (rev == null) return selfFail('no rev from Admin API v2 GET /flows (set FM_ADMIN_BASE; the v1 API is not supported)');\n        const installed = extract({ kind: 'tab-info', id: 'fm.tab.0001' }, live);\n        if (!installed) return selfFail('live manager marker not found (fm.tab.0001 tab info); nothing changed');\n        // pre-deploy snapshot: the old fm.* nodes, default store (survives flow\n        // redeploys; enables manual recovery / a future rollback button)\n        const fmNodes = live.filter(n => /^fm\\./.test(String(n && n.id)));\n        context.set('FM_selfSnapshot', { flows: fmNodes, version: installed, at: new Date().toISOString() });\n        sf.live = live; sf.rev = rev; sf.installed = installed; sf.phase = 'ver'; save();\n        return out(\n            { method: 'GET', url: API + REPO + '/contents/version.json', payload: '', headers: APIH },\n            null, null, null, null, { payload: installed + ' · reading the manager repo...' }, { payload: 'Reading the manager repo version...' }\n        );\n    }\n\n    // ---- phase: version.json compare ----\n    if (sf.phase === 'ver') {\n        if (msg.statusCode !== 200) return selfFail('version.json HTTP ' + msg.statusCode);\n        let v;\n        try { v = envelope(msg.payload, 'version.json'); } catch (e) { return selfFail(e.message); }\n        const remote = v && v.version ? String(v.version) : null;\n        if (!remote) return selfFail('no version field in version.json');\n        if (!semverNewer(remote, sf.installed)) {\n            const upToDate = remote === sf.installed;\n            const lineTxt = upToDate ? (remote + ' · up to date') : (sf.installed + ' (newer than ' + remote + ')');\n            const statusTxt = upToDate ? ('Flow manager v' + remote + ' is up to date.') : ('Live manager v' + sf.installed + ' is newer than the repo (' + remote + '); nothing to update.');\n            st.self = null; save();\n            return out(null, null, null, null, null, { payload: lineTxt }, { payload: statusTxt });\n        }\n        sf.remote = remote; sf.phase = 'tab'; save();\n        return out(\n            { method: 'GET', url: API + REPO + '/contents/flow-manager-tab.json', payload: '', headers: APIH },\n            null, null, null, null, { payload: remote + ' · downloading...' }, { payload: 'Manager v' + remote + ' available - downloading...' }\n        );\n    }\n\n    // ---- phase: download + validate flow-manager-tab.json ----\n    if (sf.phase === 'tab') {\n        if (msg.statusCode !== 200) return selfFail('flow-manager-tab.json HTTP ' + msg.statusCode);\n        let tab;\n        try { tab = envelope(msg.payload, 'flow-manager-tab.json'); } catch (e) { return selfFail(e.message); }\n        if (!Array.isArray(tab)) return selfFail('downloaded flow-manager-tab.json is not a JSON array; nothing changed');\n        const ids = tab.map(n => n && n.id);\n        if (ids.some(id => !/^fm\\./.test(String(id)))) {\n            return selfFail('self-update refused: flow-manager-tab.json contains non-fm node ids; only this tab may be replaced. Nothing changed.');\n        }\n        if (new Set(ids).size !== ids.length) {\n            return selfFail('self-update refused: duplicate node ids in flow-manager-tab.json. Nothing changed.');\n        }\n        const tabNode = tab.find(n => n && n.id === 'fm.tab.0001' && n.type === 'tab');\n        if (!tabNode) return selfFail('self-update refused: no fm.tab.0001 tab node in flow-manager-tab.json. Nothing changed.');\n        const m = String(tabNode.info || '').match(/v(\\d+\\.\\d+\\.\\d+)/);\n        if (!m || m[1] !== sf.remote) {\n            return selfFail('self-update refused: tab info does not mention v' + sf.remote + '. Nothing changed.');\n        }\n        sf.newTab = tab; sf.phase = 'palette'; save();\n        const r = adminGet('/nodes', sf.token);\n        sf.lastReq = r; save();\n        return out(\n            r,\n            null, null, null, null, { payload: sf.remote + ' · checking the palette...' }, { payload: 'Tab downloaded and validated - checking the palette...' }\n        );\n    }\n\n    // ---- phase: palette pre-flight + merge + deploy POST ----\n    if (sf.phase === 'palette') {\n        if (msg.statusCode !== 200) return selfFail('GET /nodes HTTP ' + msg.statusCode);\n        const sets = msg.payload;\n        if (!Array.isArray(sets)) return selfFail('GET /nodes returned no palette list (status ' + msg.statusCode + ')');\n        const available = new Set();\n        for (const s of sets) {\n            const entries = (s && Array.isArray(s.nodes)) ? s.nodes : [s];\n            for (const e of entries) {\n                if (!e || e.err || e.enabled === false) continue;\n                const types = Array.isArray(e.types) ? e.types : (e.type ? [e.type] : []);\n                for (const t of types) available.add(t);\n            }\n        }\n        const BUILTIN = new Set(['tab', 'subflow', 'group', 'junction']);\n        const missing = [];\n        for (const n of sf.newTab) {\n            if (!n || !n.type || BUILTIN.has(n.type) || String(n.type).indexOf('subflow:') === 0) continue;\n            if (!available.has(n.type) && missing.indexOf(n.type) < 0) missing.push(n.type);\n        }\n        if (missing.length) {\n            return selfFail('palette pre-flight failed: node type(s) not installed: ' + missing.join(', ') + '. Nothing changed.');\n        }\n        const merged = sf.live.filter(n => !/^fm\\./.test(String(n && n.id)));\n        for (const n of sf.newTab) merged.push(JSON.parse(JSON.stringify(n)));\n        const seen = new Set();\n        for (const n of merged) {\n            if (seen.has(n.id)) return selfFail('internal error: duplicate node id after self-merge: ' + n.id + '; NOT pushed');\n            seen.add(n.id);\n        }\n        sf.merged = merged; sf.phase = 'deploy'; save();\n        // in-flight marker BEFORE the POST: a successful full deploy restarts\n        // the flows and kills this node before the outcome write can land;\n        // fm.verfn turns FM_selfPending into the verdict at boot.\n        context.set('FM_selfPending', { version: sf.remote, from: sf.installed, at: new Date().toISOString() });\n        const h = { 'Content-Type': 'application/json', 'Node-RED-API-Version': 'v2', 'Node-RED-Deployment-Type': 'full' };\n        if (sf.token) h['Authorization'] = 'Bearer ' + sf.token;\n        const r = { method: 'POST', url: adminBase + '/flows', payload: JSON.stringify({ flows: merged, rev: sf.rev }), headers: h };\n        sf.lastReq = r; save();\n        return out(\n            r,\n            null, null, null, null, { payload: sf.remote + ' · deploying...' }, { payload: 'Deploy sent. Flows are restarting - the status line refreshes after the restart.' }\n        );\n    }\n\n    // ---- phase: deploy response (usually lost to the restart; verfn heals) ----\n    if (sf.phase === 'deploy') {\n        if (msg.statusCode === 200 || msg.statusCode === 204) {\n            const remote = sf.remote;\n            context.set('FM_selfPending', null);\n            st.self = null; save();\n            return out(null, null, null, null, null, { payload: remote + ' · deployed' }, { payload: 'Flow manager updated to v' + remote + '. Reload the browser tab if it is open.' });\n        }\n        if (msg.statusCode === 409) {\n            return selfFail('deploy HTTP 409 (the flows changed while updating) - press [Update manager] again');\n        }\n        return selfFail('deploy HTTP ' + msg.statusCode);\n    }\n    return selfFail('unexpected self phase: ' + sf.phase);\n}\n\n// ========================================================================\n// check machine (state in st.check; unchanged from v0.1.2, now 5 lines)\n// ========================================================================\nconst c = st.check;\nif (!c) {\n    // a deploy POST response can surface in a fresh instance after the restart\n    // swallowed its owning machine; fm.verfn (via FM_selfPending) already\n    // reports the outcome at boot, so stay silent instead of failing.\n    if (msg.method === 'POST' && msg.url === adminBase + '/flows') return null;\n    return fail('no check in progress (press [Check all flows])');\n}\n\n// ---- phase: registry (flows.json in this repo) ----\nif (c.phase === 'registry') {\n    if (msg.statusCode !== 200) return fail('registry HTTP ' + msg.statusCode);\n    let reg;\n    try { reg = envelope(msg.payload, 'flows.json'); } catch (e) { return fail(e.message); }\n    if (!reg || !Array.isArray(reg.flows) || !reg.flows.length) return fail('registry has no flows');\n    for (const f of reg.flows) {\n        if (!f || !f.name || !f.repo || !f.marker || !f.marker.kind || !f.marker.id) {\n            return fail('registry entry missing name/repo/marker');\n        }\n    }\n    c.registry = reg.flows; c.phase = 'ver'; c.idx = 0; save();\n    return out(\n        { method: 'GET', url: API + c.registry[0].repo + '/contents/version.json', payload: '', headers: APIH },\n        null, null, null, null, null, { payload: 'Checking ' + c.registry[0].name + ' (1/' + c.registry.length + ')...' }\n    );\n}\n\n// ---- phase: per-flow remote version.json ----\nif (c.phase === 'ver') {\n    const i = c.idx, flow = c.registry[i];\n    const res = { remote: null, installed: null, err: null };\n    if (msg.statusCode !== 200) res.err = 'HTTP ' + msg.statusCode;\n    else {\n        try {\n            const v = envelope(msg.payload, 'version.json');\n            if (v && v.version) res.remote = String(v.version);\n            else res.err = 'no version field';\n        } catch (e) { res.err = e.message; }\n    }\n    c.results[i] = res; c.idx = i + 1; save();\n    if (c.idx < c.registry.length) {\n        const nf = c.registry[c.idx];\n        return out(\n            { method: 'GET', url: API + nf.repo + '/contents/version.json', payload: '', headers: APIH },\n            null, null, null, null, null, { payload: 'Checking ' + nf.name + ' (' + (c.idx + 1) + '/' + c.registry.length + ')...' }\n        );\n    }\n    // all remote versions in: read the live flows (read-only GET, the only admin call)\n    c.phase = 'flows'; save();\n    const h = { 'Accept': 'application/json', 'Node-RED-API-Version': 'v2' };\n    if (c.token) h['Authorization'] = 'Bearer ' + c.token;\n    return out(\n        { method: 'GET', url: adminBase + '/flows', payload: '', headers: h },\n        null, null, null, null, null, { payload: 'Reading the live flows (read-only)...' }\n    );\n}\n\n// ---- phase: admin login (only reached when the instance enforces adminAuth) ----\nif (c.phase === 'token') {\n    if (msg.statusCode !== 200) return fail('admin login HTTP ' + msg.statusCode);\n    let t;\n    try { t = body(msg.payload, 'token response'); } catch (e) { return fail(e.message); }\n    if (!t.access_token) return fail('no access_token in admin login response');\n    c.token = t.access_token; c.phase = 'flows'; save();\n    return out(\n        { method: 'GET', url: adminBase + '/flows', payload: '', headers: { 'Accept': 'application/json', 'Node-RED-API-Version': 'v2', 'Authorization': 'Bearer ' + c.token } },\n        null, null, null, null, null, { payload: 'Reading the live flows (read-only)...' }\n    );\n}\n\n// ---- phase: live flows -> report ----\nif (c.phase === 'flows') {\n    if (msg.statusCode === 401) {\n        if (!adminUser || !adminPass) {\n            return fail('admin login required but no credentials (set FM_ADMIN_USER / FM_ADMIN_PASS)');\n        }\n        c.phase = 'token'; save();\n        return out(\n            { method: 'POST', url: adminBase + '/auth/token', payload: JSON.stringify({ client_id: 'node-red-admin', grant_type: 'password', username: adminUser, password: adminPass }), headers: { 'Content-Type': 'application/json' } },\n            null, null, null, null, null, { payload: 'Authenticating with the Admin API...' }\n        );\n    }\n    if (msg.statusCode !== 200) return fail('GET /flows HTTP ' + msg.statusCode);\n    let live;\n    try {\n        const o = body(msg.payload, 'live flows');\n        live = Array.isArray(o) ? o : (Array.isArray(o.flows) ? o.flows : null);\n    } catch (e) { return fail(e.message); }\n    if (!live) return fail('live flows not an array');\n    for (let i = 0; i < c.registry.length; i++) {\n        c.results[i].installed = extract(c.registry[i].marker, live);\n    }\n    const lines = [], unshown = [];\n    for (let i = 0; i < c.registry.length; i++) {\n        const t = line(c.results[i]);\n        if (i < MAX_LINES) lines[i] = t; else unshown.push(c.registry[i].name + ': ' + t);\n    }\n    let updates = 0, failed = 0;\n    for (const r of c.results) {\n        if (r.err) failed++;\n        else if (r.remote && r.installed && semverNewer(r.remote, r.installed)) updates++;\n    }\n    let status = 'Checked ' + c.registry.length + ' flow(s): ' + updates + ' update(s) available';\n    if (failed) status += ', ' + failed + ' check(s) failed';\n    if (unshown.length) status += '; not shown: ' + unshown.join('; ');\n    status += ' · checked ' + stamp() + '.';\n    context.set('FM_lastCheck', { lines: lines.slice(), status: status, at: new Date().toISOString() });\n    context.set('FM_selfPending', null); // a fresh check supersedes any self-update verdict\n    st.check = null; save();\n    return out(\n        null,\n        lines[0] !== undefined ? { payload: lines[0] } : null,\n        lines[1] !== undefined ? { payload: lines[1] } : null,\n        lines[2] !== undefined ? { payload: lines[2] } : null,\n        lines[3] !== undefined ? { payload: lines[3] } : null,\n        lines[4] !== undefined ? { payload: lines[4] } : null,\n        { payload: status }\n    );\n}\nreturn fail('unexpected phase: ' + c.phase);\n",
+    "func": "// NR-FlowManager - fm.brain (v0.3.0)\n// v0.3.0: registry entry 4 tracks Ed's HeishaMoNR PACKAGE (changelog-node\n// marker); the absorbed fm.wp* cluster (ported from the WP update tab\n// v4.12.15) on this tab does the HeishaMoNR check/apply and the global-context\n// backup/restore. FM_lastCheck / FM_selfPending / FM_selfSnapshot moved to\n// the flow-scoped 'file' store: NODE context is private PER NODE, so fm.verfn\n// could never read what fm.brain wrote (live-proven by Somfy v0.7.20; the\n// flow 'file' store works on this instance - Climate clu0013 pattern).\n// v0.2.2 (live-found on the first real self-update): clear an orphaned\n// phase-deploy state when a check is pressed, and silently ignore a stray\n// deploy POST response surfacing in a fresh instance. (v0.2.2's default-store\n// switch did NOT fix the boot restore: the cause was node scope, not the store.)\n// v0.2.1: the check status line ends with a \"· checked <d-m hh:mm>\" stamp\n// (local host time), so the dashboard shows WHEN the report ran.\n// [Check all flows]: fetch the registry (flows.json in this repo), fetch each\n// flow's version.json from GitHub (the remote version), read every installed\n// version from the live flows via ONE read-only GET /flows, and report one\n// status line per flow plus a summary. The 5th registry entry is the manager\n// itself. The check never POSTs and never deploys.\n// [Update manager]: self-update, pattern after the WP tab [Update tab] and the\n// somfyupd.brain deploy contract: GET /flows (fresh rev + live marker),\n// version.json compare, download + validate flow-manager-tab.json (fm.* ids\n// only, incl. the absorbed fm.wp* cluster), palette pre-flight, pre-deploy snapshot, atomic POST /flows with rev\n// (v2 API, full deployment type). The deploy restarts the flows and usually\n// kills this node before the response lands, so FM_selfPending is written\n// BEFORE the POST and fm.verfn turns it into the boot verdict (Somfy v0.7.15\n// in-flight marker pattern).\n// The per-flow [Update ...] buttons on this tab are wired straight into each\n// flow's own updater entry node and never pass through this brain.\nconst REPO = 'MikeyMan83/NR-FlowManager';\nconst API = 'https://api.github.com/repos/';\nconst APIH = { 'Accept': 'application/vnd.github+json', 'Cache-Control': 'no-cache', 'User-Agent': 'NR-FlowManager' };\nconst MAX_LINES = 5; // v0.2.0: four watched flows + the manager itself\nconst adminBase = env.get('FM_ADMIN_BASE') || 'http://127.0.0.1:1880';\nconst adminUser = env.get('FM_ADMIN_USER') || '';\nconst adminPass = env.get('FM_ADMIN_PASS') || '';\n\nconst st = context.get('st') || {};\nconst save = () => context.set('st', st);\nconst out = (a, b, c, d, e, f, g) => [a, b, c, d, e, f, g];\n\nfunction fail(t) {\n    st.check = null; save();\n    const status = 'Check failed: ' + t;\n    flow.set('FM_lastCheck', { status: status, at: new Date().toISOString() }, 'file');\n    return out(null, null, null, null, null, null, { payload: status });\n}\nfunction selfFail(t) {\n    st.self = null; save();\n    flow.set('FM_selfPending', null, 'file');\n    return out(null, null, null, null, null, { payload: 'update failed (' + t + ')' }, { payload: 'Manager self-update failed: ' + t + '. Nothing changed.' });\n}\nfunction body(p, what) {\n    // ret:'obj' on fm.http means successful responses arrive ALREADY PARSED;\n    // only parse strings (v0.1.1: v0.1.0 JSON.parse'd objects and failed with\n    // \"is not valid JSON\" on the very first GitHub call).\n    if (p && typeof p === 'object') return p;\n    let o; try { o = JSON.parse(p); } catch (e) { throw new Error(what + ' is not valid JSON'); }\n    return o;\n}\nfunction envelope(p, what) { // GitHub contents API: {content: base64, encoding}\n    let o = body(p, what);\n    if (o && !o.version && typeof o.content === 'string') {\n        try { o = JSON.parse(Buffer.from(o.content.replace(/\\s+/g, ''), 'base64').toString('utf8')); }\n        catch (e) { throw new Error(what + ' decode failed'); }\n    }\n    return o;\n}\nfunction semverNewer(a, b) {\n    const pa = String(a).split('.').map(Number), pb = String(b).split('.').map(Number);\n    for (let i = 0; i < 3; i++) { const d = (pa[i] || 0) - (pb[i] || 0); if (d) return d > 0; }\n    return false;\n}\nfunction extractOne(marker, flows) {\n    const n = flows.find(f => f && f.id === marker.id);\n    // changelog-node has no marker.id: it scans live flows by name instead\n    if (!n && marker.kind !== 'changelog-node') return null;\n    if (marker.kind === 'tab-info') {\n        const m = String(n.info || '').match(/v(\\d+\\.\\d+\\.\\d+)/);\n        return m ? m[1] : null;\n    }\n    if (marker.kind === 'tab-field') {\n        const v = n[marker.field || 'version'];\n        return v == null ? null : String(v);\n    }\n    if (marker.kind === 'field-version') {\n        // a plain registered field whose text CONTAINS the version (e.g. the\n        // WP tab boot inject payload 'Running tab version 4.12.14.')\n        const v = n[marker.field || 'payload'];\n        if (typeof v !== 'string') return null;\n        const m = v.match(/(\\d+\\.\\d+\\.\\d+)/);\n        return m ? m[1] : null;\n    }\n    if (marker.kind === 'inject-payload') {\n        const p = (n.props || []).find(x => x && x.p === 'payload');\n        return p && p.v != null ? String(p.v) : null;\n    }\n    if (marker.kind === 'changelog-node') {\n        // Ed's HeishaMoNR package: the \"Line - Changelog\" node carries\n        // 'Version X.Y.Z' in its format field (WP tab wpu0015 logic); a\n        // renamed node still matches via the /changelog/i fallback.\n        let cur = null;\n        for (const f2 of flows) {\n            if (f2 && f2.name === 'Line - Changelog' && typeof f2.format === 'string') {\n                const m = /Version (\\d+\\.\\d+\\.\\d+)/.exec(f2.format);\n                if (m) { cur = m[1]; break; }\n            }\n        }\n        if (!cur) {\n            for (const f2 of flows) {\n                if (!f2 || !/changelog/i.test(String(f2.name || ''))) continue;\n                for (const fld of ['format', 'info', 'label']) {\n                    const v = f2[fld];\n                    if (typeof v === 'string') {\n                        const m = /Version (\\d+\\.\\d+\\.\\d+)/.exec(v);\n                        if (m) { cur = m[1]; break; }\n                    }\n                }\n                if (cur) break;\n            }\n        }\n        return cur;\n    }\n    return null;\n}\nfunction extract(marker, flows) {\n    // primary marker first, then its fallback: an editor Deploy strips\n    // unregistered fields from tab nodes (WP tab v4.12.8 lesson), so a marker\n    // can name a deploy-proof fallback like the boot inject payload.\n    const v = extractOne(marker, flows);\n    if (v !== null && v !== undefined && v !== '') return v;\n    if (marker && marker.fallback) return extractOne(marker.fallback, flows);\n    return null;\n}\nfunction line(res) {\n    if (res.err) return 'check failed (' + res.err + ')';\n    if (!res.remote) return 'check failed (no remote version)';\n    if (!res.installed) return res.remote + ' · not found in live flows';\n    if (semverNewer(res.remote, res.installed)) return res.remote + ' · UPDATE AVAILABLE';\n    if (res.remote === res.installed) return res.remote + ' · up to date';\n    return res.installed + ' (newer than ' + res.remote + ')';\n}\nfunction stamp() {\n    // local host time, dashboard-facing (v0.2.1)\n    const d = new Date();\n    const p = (n) => (n < 10 ? '0' + n : '' + n);\n    return d.getDate() + '-' + (d.getMonth() + 1) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());\n}\nfunction adminGet(path, token) {\n    const h = { 'Accept': 'application/json', 'Node-RED-API-Version': 'v2' };\n    if (token) h['Authorization'] = 'Bearer ' + token;\n    return { method: 'GET', url: adminBase + path, payload: '', headers: h };\n}\nfunction tokenReq() {\n    return { method: 'POST', url: adminBase + '/auth/token', payload: JSON.stringify({ client_id: 'node-red-admin', grant_type: 'password', username: adminUser, password: adminPass }), headers: { 'Content-Type': 'application/json' } };\n}\n\n// network-level errors arrive via fm.catch (msg.error, no statusCode)\nif (msg.error && msg.statusCode === undefined) {\n    const where = (st.self ? 'self:' + st.self.phase : (st.check ? st.check.phase : 'start'));\n    const t = 'network error (' + where + '): ' + (msg.error.message || msg.error);\n    return st.self ? selfFail(t) : fail(t);\n}\n\n// ---- [Check all flows] button ----\nif (msg.payload === 'check') {\n    if (st.self) {\n        if (st.self.phase === 'deploy') {\n            // orphan: a deploy POST was issued in an earlier instance life and\n            // the restart swallowed its response (memory flow context SURVIVES\n            // redeploys, so the machine state outlives its node). The pending\n            // marker + fm.verfn carry the verdict; do not block the check.\n            st.self = null; save();\n        } else {\n            return out(null, null, null, null, null, null, { payload: 'Self-update in progress - press [Check all flows] again when it finishes.' });\n        }\n    }\n    st.check = { phase: 'registry', idx: 0, results: [] };\n    save();\n    return out(\n        { method: 'GET', url: API + REPO + '/contents/flows.json', payload: '', headers: APIH },\n        null, null, null, null, null, { payload: 'Fetching the flow registry...' }\n    );\n}\n\n// ---- [Update manager] button (self-update) ----\nif (msg.payload === 'selfupdate') {\n    if (st.check) {\n        return out(null, null, null, null, null, null, { payload: 'A check is in progress - press [Update manager] again when it finishes.' });\n    }\n    st.self = { phase: 'flows', token: null, back: null, lastReq: null };\n    save();\n    const r = adminGet('/flows', null);\n    st.self.lastReq = r; save();\n    return out(\n        r,\n        null, null, null, null, { payload: 'reading the live flows (read-only)...' }, { payload: 'Checking the manager repo for updates...' }\n    );\n}\n\n// ========================================================================\n// self-update machine (state in st.self; one response per phase)\n// ========================================================================\nconst sf = st.self;\nif (sf) {\n    // ---- phase: admin login (reached on 401 from any admin request) ----\n    if (sf.phase === 'token') {\n        if (msg.statusCode !== 200) return selfFail('admin login HTTP ' + msg.statusCode);\n        let t;\n        try { t = body(msg.payload, 'token response'); } catch (e) { return selfFail(e.message); }\n        if (!t.access_token) return selfFail('no access_token in admin login response');\n        sf.token = t.access_token; sf.phase = sf.back || 'flows'; save();\n        sf.lastReq.headers = sf.lastReq.headers || {};\n        sf.lastReq.headers['Authorization'] = 'Bearer ' + sf.token;\n        return out(\n            sf.lastReq,\n            null, null, null, null, { payload: 'authenticated, continuing...' }, { payload: 'Authenticated with the Admin API; continuing...' }\n        );\n    }\n    if (msg.statusCode === 401 && (sf.phase === 'flows' || sf.phase === 'palette')) {\n        if (!adminUser || !adminPass) {\n            return selfFail('admin login required but no credentials (set FM_ADMIN_USER / FM_ADMIN_PASS)');\n        }\n        sf.back = sf.phase; sf.phase = 'token'; save();\n        return out(\n            tokenReq(),\n            null, null, null, null, { payload: 'authenticating...' }, { payload: 'Authenticating with the Admin API...' }\n        );\n    }\n\n    // ---- phase: live flows (fresh rev + live marker + snapshot) ----\n    if (sf.phase === 'flows') {\n        if (msg.statusCode !== 200) return selfFail('GET /flows HTTP ' + msg.statusCode);\n        let o;\n        try { o = body(msg.payload, 'live flows'); } catch (e) { return selfFail(e.message); }\n        const live = Array.isArray(o) ? o : (Array.isArray(o.flows) ? o.flows : null);\n        if (!live) return selfFail('live flows not an array');\n        const rev = Array.isArray(o) ? null : o.rev;\n        if (rev == null) return selfFail('no rev from Admin API v2 GET /flows (set FM_ADMIN_BASE; the v1 API is not supported)');\n        const installed = extract({ kind: 'tab-info', id: 'fm.tab.0001' }, live);\n        if (!installed) return selfFail('live manager marker not found (fm.tab.0001 tab info); nothing changed');\n        // pre-deploy snapshot: the old fm.* nodes, default store (survives flow\n        // redeploys; enables manual recovery / a future rollback button)\n        const fmNodes = live.filter(n => /^fm\\./.test(String(n && n.id)));\n        flow.set('FM_selfSnapshot', { flows: fmNodes, version: installed, at: new Date().toISOString() }, 'file');\n        sf.live = live; sf.rev = rev; sf.installed = installed; sf.phase = 'ver'; save();\n        return out(\n            { method: 'GET', url: API + REPO + '/contents/version.json', payload: '', headers: APIH },\n            null, null, null, null, { payload: installed + ' · reading the manager repo...' }, { payload: 'Reading the manager repo version...' }\n        );\n    }\n\n    // ---- phase: version.json compare ----\n    if (sf.phase === 'ver') {\n        if (msg.statusCode !== 200) return selfFail('version.json HTTP ' + msg.statusCode);\n        let v;\n        try { v = envelope(msg.payload, 'version.json'); } catch (e) { return selfFail(e.message); }\n        const remote = v && v.version ? String(v.version) : null;\n        if (!remote) return selfFail('no version field in version.json');\n        if (!semverNewer(remote, sf.installed)) {\n            const upToDate = remote === sf.installed;\n            const lineTxt = upToDate ? (remote + ' · up to date') : (sf.installed + ' (newer than ' + remote + ')');\n            const statusTxt = upToDate ? ('Flow manager v' + remote + ' is up to date.') : ('Live manager v' + sf.installed + ' is newer than the repo (' + remote + '); nothing to update.');\n            st.self = null; save();\n            return out(null, null, null, null, null, { payload: lineTxt }, { payload: statusTxt });\n        }\n        sf.remote = remote; sf.phase = 'tab'; save();\n        return out(\n            { method: 'GET', url: API + REPO + '/contents/flow-manager-tab.json', payload: '', headers: APIH },\n            null, null, null, null, { payload: remote + ' · downloading...' }, { payload: 'Manager v' + remote + ' available - downloading...' }\n        );\n    }\n\n    // ---- phase: download + validate flow-manager-tab.json ----\n    if (sf.phase === 'tab') {\n        if (msg.statusCode !== 200) return selfFail('flow-manager-tab.json HTTP ' + msg.statusCode);\n        let tab;\n        try { tab = envelope(msg.payload, 'flow-manager-tab.json'); } catch (e) { return selfFail(e.message); }\n        if (!Array.isArray(tab)) return selfFail('downloaded flow-manager-tab.json is not a JSON array; nothing changed');\n        const ids = tab.map(n => n && n.id);\n        if (ids.some(id => !/^fm\\./.test(String(id)))) {\n            return selfFail('self-update refused: flow-manager-tab.json contains non-fm node ids; only this tab may be replaced. Nothing changed.');\n        }\n        if (new Set(ids).size !== ids.length) {\n            return selfFail('self-update refused: duplicate node ids in flow-manager-tab.json. Nothing changed.');\n        }\n        const tabNode = tab.find(n => n && n.id === 'fm.tab.0001' && n.type === 'tab');\n        if (!tabNode) return selfFail('self-update refused: no fm.tab.0001 tab node in flow-manager-tab.json. Nothing changed.');\n        const m = String(tabNode.info || '').match(/v(\\d+\\.\\d+\\.\\d+)/);\n        if (!m || m[1] !== sf.remote) {\n            return selfFail('self-update refused: tab info does not mention v' + sf.remote + '. Nothing changed.');\n        }\n        sf.newTab = tab; sf.phase = 'palette'; save();\n        const r = adminGet('/nodes', sf.token);\n        sf.lastReq = r; save();\n        return out(\n            r,\n            null, null, null, null, { payload: sf.remote + ' · checking the palette...' }, { payload: 'Tab downloaded and validated - checking the palette...' }\n        );\n    }\n\n    // ---- phase: palette pre-flight + merge + deploy POST ----\n    if (sf.phase === 'palette') {\n        if (msg.statusCode !== 200) return selfFail('GET /nodes HTTP ' + msg.statusCode);\n        const sets = msg.payload;\n        if (!Array.isArray(sets)) return selfFail('GET /nodes returned no palette list (status ' + msg.statusCode + ')');\n        const available = new Set();\n        for (const s of sets) {\n            const entries = (s && Array.isArray(s.nodes)) ? s.nodes : [s];\n            for (const e of entries) {\n                if (!e || e.err || e.enabled === false) continue;\n                const types = Array.isArray(e.types) ? e.types : (e.type ? [e.type] : []);\n                for (const t of types) available.add(t);\n            }\n        }\n        const BUILTIN = new Set(['tab', 'subflow', 'group', 'junction']);\n        const missing = [];\n        for (const n of sf.newTab) {\n            if (!n || !n.type || BUILTIN.has(n.type) || String(n.type).indexOf('subflow:') === 0) continue;\n            if (!available.has(n.type) && missing.indexOf(n.type) < 0) missing.push(n.type);\n        }\n        if (missing.length) {\n            return selfFail('palette pre-flight failed: node type(s) not installed: ' + missing.join(', ') + '. Nothing changed.');\n        }\n        const merged = sf.live.filter(n => !/^fm\\./.test(String(n && n.id)));\n        for (const n of sf.newTab) merged.push(JSON.parse(JSON.stringify(n)));\n        const seen = new Set();\n        for (const n of merged) {\n            if (seen.has(n.id)) return selfFail('internal error: duplicate node id after self-merge: ' + n.id + '; NOT pushed');\n            seen.add(n.id);\n        }\n        sf.merged = merged; sf.phase = 'deploy'; save();\n        // in-flight marker BEFORE the POST: a successful full deploy restarts\n        // the flows and kills this node before the outcome write can land;\n        // fm.verfn turns FM_selfPending into the verdict at boot.\n        flow.set('FM_selfPending', { version: sf.remote, from: sf.installed, at: new Date().toISOString() }, 'file');\n        const h = { 'Content-Type': 'application/json', 'Node-RED-API-Version': 'v2', 'Node-RED-Deployment-Type': 'full' };\n        if (sf.token) h['Authorization'] = 'Bearer ' + sf.token;\n        const r = { method: 'POST', url: adminBase + '/flows', payload: JSON.stringify({ flows: merged, rev: sf.rev }), headers: h };\n        sf.lastReq = r; save();\n        return out(\n            r,\n            null, null, null, null, { payload: sf.remote + ' · deploying...' }, { payload: 'Deploy sent. Flows are restarting - the status line refreshes after the restart.' }\n        );\n    }\n\n    // ---- phase: deploy response (usually lost to the restart; verfn heals) ----\n    if (sf.phase === 'deploy') {\n        if (msg.statusCode === 200 || msg.statusCode === 204) {\n            const remote = sf.remote;\n            flow.set('FM_selfPending', null, 'file');\n            st.self = null; save();\n            return out(null, null, null, null, null, { payload: remote + ' · deployed' }, { payload: 'Flow manager updated to v' + remote + '. Reload the browser tab if it is open.' });\n        }\n        if (msg.statusCode === 409) {\n            return selfFail('deploy HTTP 409 (the flows changed while updating) - press [Update manager] again');\n        }\n        return selfFail('deploy HTTP ' + msg.statusCode);\n    }\n    return selfFail('unexpected self phase: ' + sf.phase);\n}\n\n// ========================================================================\n// check machine (state in st.check; unchanged from v0.1.2, now 5 lines)\n// ========================================================================\nconst c = st.check;\nif (!c) {\n    // a deploy POST response can surface in a fresh instance after the restart\n    // swallowed its owning machine; fm.verfn (via FM_selfPending) already\n    // reports the outcome at boot, so stay silent instead of failing.\n    if (msg.method === 'POST' && msg.url === adminBase + '/flows') return null;\n    return fail('no check in progress (press [Check all flows])');\n}\n\n// ---- phase: registry (flows.json in this repo) ----\nif (c.phase === 'registry') {\n    if (msg.statusCode !== 200) return fail('registry HTTP ' + msg.statusCode);\n    let reg;\n    try { reg = envelope(msg.payload, 'flows.json'); } catch (e) { return fail(e.message); }\n    if (!reg || !Array.isArray(reg.flows) || !reg.flows.length) return fail('registry has no flows');\n    for (const f of reg.flows) {\n        if (!f || !f.name || !f.repo || !f.marker || !f.marker.kind || (f.marker.kind !== 'changelog-node' && !f.marker.id)) {\n            return fail('registry entry missing name/repo/marker');\n        }\n    }\n    c.registry = reg.flows; c.phase = 'ver'; c.idx = 0; save();\n    return out(\n        { method: 'GET', url: API + c.registry[0].repo + '/contents/version.json', payload: '', headers: APIH },\n        null, null, null, null, null, { payload: 'Checking ' + c.registry[0].name + ' (1/' + c.registry.length + ')...' }\n    );\n}\n\n// ---- phase: per-flow remote version.json ----\nif (c.phase === 'ver') {\n    const i = c.idx, flow = c.registry[i];\n    const res = { remote: null, installed: null, err: null };\n    if (msg.statusCode !== 200) res.err = 'HTTP ' + msg.statusCode;\n    else {\n        try {\n            const v = envelope(msg.payload, 'version.json');\n            if (v && v.version) res.remote = String(v.version);\n            else res.err = 'no version field';\n        } catch (e) { res.err = e.message; }\n    }\n    c.results[i] = res; c.idx = i + 1; save();\n    if (c.idx < c.registry.length) {\n        const nf = c.registry[c.idx];\n        return out(\n            { method: 'GET', url: API + nf.repo + '/contents/version.json', payload: '', headers: APIH },\n            null, null, null, null, null, { payload: 'Checking ' + nf.name + ' (' + (c.idx + 1) + '/' + c.registry.length + ')...' }\n        );\n    }\n    // all remote versions in: read the live flows (read-only GET, the only admin call)\n    c.phase = 'flows'; save();\n    const h = { 'Accept': 'application/json', 'Node-RED-API-Version': 'v2' };\n    if (c.token) h['Authorization'] = 'Bearer ' + c.token;\n    return out(\n        { method: 'GET', url: adminBase + '/flows', payload: '', headers: h },\n        null, null, null, null, null, { payload: 'Reading the live flows (read-only)...' }\n    );\n}\n\n// ---- phase: admin login (only reached when the instance enforces adminAuth) ----\nif (c.phase === 'token') {\n    if (msg.statusCode !== 200) return fail('admin login HTTP ' + msg.statusCode);\n    let t;\n    try { t = body(msg.payload, 'token response'); } catch (e) { return fail(e.message); }\n    if (!t.access_token) return fail('no access_token in admin login response');\n    c.token = t.access_token; c.phase = 'flows'; save();\n    return out(\n        { method: 'GET', url: adminBase + '/flows', payload: '', headers: { 'Accept': 'application/json', 'Node-RED-API-Version': 'v2', 'Authorization': 'Bearer ' + c.token } },\n        null, null, null, null, null, { payload: 'Reading the live flows (read-only)...' }\n    );\n}\n\n// ---- phase: live flows -> report ----\nif (c.phase === 'flows') {\n    if (msg.statusCode === 401) {\n        if (!adminUser || !adminPass) {\n            return fail('admin login required but no credentials (set FM_ADMIN_USER / FM_ADMIN_PASS)');\n        }\n        c.phase = 'token'; save();\n        return out(\n            { method: 'POST', url: adminBase + '/auth/token', payload: JSON.stringify({ client_id: 'node-red-admin', grant_type: 'password', username: adminUser, password: adminPass }), headers: { 'Content-Type': 'application/json' } },\n            null, null, null, null, null, { payload: 'Authenticating with the Admin API...' }\n        );\n    }\n    if (msg.statusCode !== 200) return fail('GET /flows HTTP ' + msg.statusCode);\n    let live;\n    try {\n        const o = body(msg.payload, 'live flows');\n        live = Array.isArray(o) ? o : (Array.isArray(o.flows) ? o.flows : null);\n    } catch (e) { return fail(e.message); }\n    if (!live) return fail('live flows not an array');\n    for (let i = 0; i < c.registry.length; i++) {\n        c.results[i].installed = extract(c.registry[i].marker, live);\n    }\n    const lines = [], unshown = [];\n    for (let i = 0; i < c.registry.length; i++) {\n        const t = line(c.results[i]);\n        if (i < MAX_LINES) lines[i] = t; else unshown.push(c.registry[i].name + ': ' + t);\n    }\n    let updates = 0, failed = 0;\n    for (const r of c.results) {\n        if (r.err) failed++;\n        else if (r.remote && r.installed && semverNewer(r.remote, r.installed)) updates++;\n    }\n    let status = 'Checked ' + c.registry.length + ' flow(s): ' + updates + ' update(s) available';\n    if (failed) status += ', ' + failed + ' check(s) failed';\n    if (unshown.length) status += '; not shown: ' + unshown.join('; ');\n    status += ' · checked ' + stamp() + '.';\n    flow.set('FM_lastCheck', { lines: lines.slice(), status: status, at: new Date().toISOString() }, 'file');\n    flow.set('FM_selfPending', null, 'file'); // a fresh check supersedes any self-update verdict\n    st.check = null; save();\n    return out(\n        null,\n        lines[0] !== undefined ? { payload: lines[0] } : null,\n        lines[1] !== undefined ? { payload: lines[1] } : null,\n        lines[2] !== undefined ? { payload: lines[2] } : null,\n        lines[3] !== undefined ? { payload: lines[3] } : null,\n        lines[4] !== undefined ? { payload: lines[4] } : null,\n        { payload: status }\n    );\n}\nreturn fail('unexpected phase: ' + c.phase);\n",
     "outputs": 7,
     "noerr": 0,
     "initialize": "",
@@ -171,7 +171,7 @@
         "fm.ui.status"
       ]
     ],
-    "func": "// NR-FlowManager - fm.verfn - boot restore of the last check report.\n// A Node-RED restart (or this manager's own full-deploy self-update) wipes\n// the dashboard widgets; the last report survives flow redeploys in the default\n// context store (FM_lastCheck; a Node-RED restart clears it) and is\n// re-published here. A self-update writes FM_selfPending\n// before its deploy POST; when the restart swallows the response, that marker\n// becomes the verdict here (pattern after somfyupd.verfn and the Somfy v0.7.15\n// boot self-heal). A later successful check clears the marker.\nconst last = context.get('FM_lastCheck') || null;\nconst pending = context.get('FM_selfPending') || null;\nconst noLine = 'No check run yet.';\nconst g = (i) => {\n    if (last && Array.isArray(last.lines) && last.lines[i] !== undefined && last.lines[i] !== null) return { payload: last.lines[i] };\n    return { payload: last ? 'No data.' : noLine };\n};\nif (pending && pending.version) {\n    context.set('FM_selfPending', null);\n    const v = String(pending.version);\n    return [\n        g(0), g(1), g(2), g(3),\n        { payload: v + ' · deployed' },\n        { payload: 'Flow manager updated to v' + v + ' (from v' + (pending.from || '?') + '). Reload the browser tab if it is open.' }\n    ];\n}\nreturn [g(0), g(1), g(2), g(3), g(4), { payload: (last && last.status) || noLine }];\n",
+    "func": "// NR-FlowManager - fm.verfn - boot restore of the last check report.\n// A Node-RED restart (or this manager's own full-deploy self-update) wipes\n// the dashboard widgets; the last report lives in the flow-scoped 'file'\n// store (FM_lastCheck) and is re-published here. A self-update writes\n// FM_selfPending before its deploy POST; when the restart swallows the\n// response, that marker becomes the verdict here (pattern after somfyupd.verfn\n// and the Somfy v0.7.15 boot self-heal). A later successful check clears the\n// marker. Both markers are written by fm.brain, so they MUST be flow-scoped:\n// node context is private PER NODE (Somfy v0.7.20 lesson) - a node-scope\n// marker is invisible here and the boot restore silently never fires.\nlet last = null, pending = null;\ntry { last = flow.get('FM_lastCheck', 'file') || null; } catch (e) { last = null; }\ntry { pending = flow.get('FM_selfPending', 'file') || null; } catch (e) { pending = null; }\nconst noLine = 'No check run yet.';\nconst g = (i) => {\n    if (last && Array.isArray(last.lines) && last.lines[i] !== undefined && last.lines[i] !== null) return { payload: last.lines[i] };\n    return { payload: last ? 'No data.' : noLine };\n};\nif (pending && pending.version) {\n    flow.set('FM_selfPending', null, 'file');\n    const v2 = String(pending.version);\n    return [\n        g(0), g(1), g(2), g(3),\n        { payload: v2 + ' · deployed' },\n        { payload: 'Flow manager updated to v' + v2 + ' (from v' + (pending.from || '?') + '). Reload the browser tab if it is open.' }\n    ];\n}\nreturn [g(0), g(1), g(2), g(3), g(4), { payload: (last && last.status) || noLine }];\n",
     "outputs": 6,
     "noerr": 0,
     "initialize": "",
@@ -230,7 +230,7 @@
     "id": "fm.ui.wptab",
     "type": "ui_text",
     "z": "fm.tab.0001",
-    "name": "WP update tab status",
+    "name": "HeishaMoNR status",
     "x": 1020,
     "y": 320,
     "wires": [],
@@ -238,7 +238,7 @@
     "order": 9,
     "width": 6,
     "height": 1,
-    "label": "WP update tab",
+    "label": "HeishaMoNR",
     "format": "{{msg.payload}}",
     "layout": "col-left"
   },
@@ -340,23 +340,23 @@
     "id": "fm.btn.upd.wptab",
     "type": "ui_button",
     "z": "fm.tab.0001",
-    "name": "Update WP tab",
+    "name": "Update HeishaMoNR",
     "x": 60,
     "y": 640,
     "wires": [
       [
-        "wpu0010"
+        "fm.wp0010"
       ]
     ],
     "group": "fm.grp.flows",
     "order": 8,
     "width": 6,
     "height": 1,
-    "label": "Update WP tab",
-    "tooltip": "Runs the WP tab's own [Update tab] (check + apply in one press).",
+    "label": "Update HeishaMoNR",
+    "tooltip": "Applies the HeishaMoNR flow update (Ed's package). Arm it first with [Check HeishaMoNR] on this tab (valid for 1 hour).",
     "payload": "",
     "payloadType": "str",
-    "topic": "selfupdate"
+    "topic": "apply"
   },
   {
     "id": "fm.btn.updfm",
@@ -395,5 +395,535 @@
     "label": "Flow manager",
     "format": "{{msg.payload}}",
     "layout": "col-left"
-  }
-]
+  },
+  {
+    "id": "fm.grp.heisha",
+    "type": "ui_group",
+    "name": "HeishaMoNR",
+    "tab": "fm.page",
+    "order": 2,
+    "width": 6
+  },
+  {
+    "id": "fm.grp.backup",
+    "type": "ui_group",
+    "name": "Backup & admin",
+    "tab": "fm.page",
+    "order": 3,
+    "width": 6
+  },
+  {
+    "id": "fm.wp0000",
+    "type": "inject",
+    "z": "fm.tab.0001",
+    "name": "On start: fill fields",
+    "x": 1660,
+    "y": 80,
+    "wires": [
+      [
+        "fm.wp000b"
+      ]
+    ],
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "1",
+    "topic": "",
+    "payload": "",
+    "payloadType": "date"
+  },
+  {
+    "id": "fm.wp0001",
+    "type": "ui_button",
+    "z": "fm.tab.0001",
+    "name": "Check HeishaMoNR",
+    "x": 1660,
+    "y": 160,
+    "wires": [
+      [
+        "fm.wp0010"
+      ]
+    ],
+    "group": "fm.grp.heisha",
+    "order": 1,
+    "width": 6,
+    "height": 1,
+    "passthru": false,
+    "label": "Check HeishaMoNR",
+    "tooltip": "Checks the flow version (Installed vs Available, against the HeishaMoNR repo) and arms [Update HeishaMoNR] (valid for 1 hour). One Admin API call, one pinned raw fetch (cache-busted).",
+    "color": "",
+    "bgcolor": "",
+    "className": "",
+    "icon": "fa-search",
+    "payload": "",
+    "payloadType": "str",
+    "topic": "check",
+    "topicType": "str",
+    "info": "Checks the flow version (Installed vs Available, against the HeishaMoNR repo) and arms [Update HeishaMoNR] (valid for 1 hour). One Admin API call, one pinned raw fetch (cache-busted)."
+  },
+  {
+    "id": "fm.wp0002",
+    "type": "ui_button",
+    "z": "fm.tab.0001",
+    "name": "Back up settings",
+    "x": 2300,
+    "y": 160,
+    "wires": [
+      [
+        "fm.wp0020"
+      ]
+    ],
+    "group": "fm.grp.backup",
+    "order": 1,
+    "width": 6,
+    "height": 1,
+    "passthru": false,
+    "label": "Back up settings",
+    "tooltip": "Writes the full global context (all your settings) to a JSON file in the Node-RED data directory",
+    "color": "",
+    "bgcolor": "",
+    "className": "",
+    "icon": "fa-save",
+    "payload": "",
+    "payloadType": "str",
+    "topic": "",
+    "topicType": "str"
+  },
+  {
+    "id": "fm.wp0005",
+    "type": "ui_text_input",
+    "z": "fm.tab.0001",
+    "name": "User (optional)",
+    "x": 2300,
+    "y": 640,
+    "wires": [
+      [
+        "fm.wp0011"
+      ]
+    ],
+    "label": "User (optional)",
+    "tooltip": "Only fill in if the Node-RED editor is password-protected. Alternative without logging in in the editor: environment variable FM_ADMIN_USER",
+    "group": "fm.grp.backup",
+    "order": 6,
+    "width": 6,
+    "height": 1,
+    "passthru": false,
+    "mode": "text",
+    "delay": 300,
+    "topic": "user",
+    "sendOnBlur": true,
+    "className": "",
+    "topicType": "str"
+  },
+  {
+    "id": "fm.wp0006",
+    "type": "ui_text_input",
+    "z": "fm.tab.0001",
+    "name": "Password (optional)",
+    "x": 2300,
+    "y": 800,
+    "wires": [
+      [
+        "fm.wp0011"
+      ]
+    ],
+    "label": "Password (optional)",
+    "tooltip": "Optional. Stored ONLY in memory (session) and never written to disk; re-enter after a Node-RED restart. Even safer: leave empty and use the environment variables FM_ADMIN_USER / FM_ADMIN_PASS (docker environment or settings.js), then the password is nowhere in the editor or context",
+    "group": "fm.grp.backup",
+    "order": 7,
+    "width": 6,
+    "height": 1,
+    "passthru": false,
+    "mode": "password",
+    "delay": 300,
+    "topic": "pass",
+    "sendOnBlur": true,
+    "className": "",
+    "topicType": "str",
+    "pass": true
+  },
+  {
+    "id": "fm.wp0007",
+    "type": "ui_text",
+    "z": "fm.tab.0001",
+    "name": "Installed",
+    "x": 1660,
+    "y": 320,
+    "wires": [],
+    "label": "Installed",
+    "group": "fm.grp.heisha",
+    "order": 2,
+    "width": 3,
+    "height": 1,
+    "format": "{{msg.payload}}",
+    "layout": "row-spread",
+    "className": "",
+    "style": false
+  },
+  {
+    "id": "fm.wp0008",
+    "type": "ui_text",
+    "z": "fm.tab.0001",
+    "name": "Available",
+    "x": 1980,
+    "y": 320,
+    "wires": [],
+    "label": "Available",
+    "group": "fm.grp.heisha",
+    "order": 3,
+    "width": 3,
+    "height": 1,
+    "format": "{{msg.payload}}",
+    "layout": "row-spread",
+    "className": "",
+    "style": false
+  },
+  {
+    "id": "fm.wp0009",
+    "type": "ui_text",
+    "z": "fm.tab.0001",
+    "name": "Flow status",
+    "x": 1660,
+    "y": 400,
+    "wires": [],
+    "label": "Flow status",
+    "group": "fm.grp.heisha",
+    "order": 4,
+    "width": 6,
+    "height": 2,
+    "format": "{{msg.payload}}",
+    "layout": "col-left",
+    "className": "",
+    "style": false
+  },
+  {
+    "id": "fm.wp000b",
+    "type": "function",
+    "z": "fm.tab.0001",
+    "name": "[FM] boot: fill fields",
+    "x": 1980,
+    "y": 80,
+    "wires": [
+      [
+        "fm.wp0005"
+      ],
+      [
+        "fm.wp0058"
+      ]
+    ],
+    "func": "// [FM] boot: restore the saved configuration into the input fields\n// out1 -> user | out2 -> backup directory\n// NB: the password field is deliberately NOT pre-filled: a pre-filled field\n// travels over the websocket to every dashboard client. The password\n// always stays in the session-only memory store (never on disk).\nconst c = flow.get(\"WPU_cfg\") || {};\nreturn [\n    { payload: c.user || \"\", topic: \"user\" },\n    { payload: c.backupDir || \"\", topic: \"backupDir\" }\n];\n",
+    "outputs": 2,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": []
+  },
+  {
+    "id": "fm.wp0010",
+    "type": "function",
+    "z": "fm.tab.0001",
+    "name": "[FM] prep GET /flows",
+    "x": 1980,
+    "y": 560,
+    "wires": [
+      [
+        "fm.wp0012"
+      ],
+      [
+        "fm.wp0013"
+      ]
+    ],
+    "func": "// [FM] prepare Admin API GET /flows\n// phase: \"check\", \"apply\" or \"flowdl\" (set via msg.topic by the buttons)\n// Credentials: dashboard fields first, otherwise environment variables\n// FM_ADMIN_USER / FM_ADMIN_PASS. That is the safe route: no password\n// in the editor or in the Node-RED context (only in the container environment).\n// out1: GET /flows directly | out2: POST /auth/token first\nconst c = flow.get(\"WPU_cfg\") || {};\nconst base = adminBase();\nconst phase = (msg.topic === \"apply\") ? \"apply\" : (msg.topic === \"flowdl\" ? \"flowdl\" : \"check\");\nconst uiUser = (c.user !== undefined && c.user !== null) ? String(c.user).trim() : \"\";\n// password from the session-only memory store (never on disk)\nconst uiPassRaw = flow.get(\"WPU_pass\", \"memory\");\nconst uiPass = (uiPassRaw !== undefined && uiPassRaw !== null) ? String(uiPassRaw) : \"\";\nconst user = uiUser || (env.get(\"FM_ADMIN_USER\") || \"\");\nconst pass = uiPass || (env.get(\"FM_ADMIN_PASS\") || \"\");\n\nfunction authHeader(tok) {\n    const h = { \"Node-RED-API-Version\": \"v2\" };\n    if (tok) { h[\"Authorization\"] = \"Bearer \" + tok; }\n    return h;\n}\nfunction getFlowsMsg(tok) {\n    return {\n        _phase: phase, _base: base,\n        url: base + \"/flows\", method: \"GET\",\n        headers: authHeader(tok), payload: \"\"\n    };\n}\n\n// Continue right away without credentials or with a fresh token (max 1 hour: admin tokens\n// expire server-side; refreshing proactively prevents a 401 mid-chain)\nif (!user) { return [getFlowsMsg(null), null]; }\n// admin token (bearer with admin rights) only in the memory store\nlet token = flow.get(\"WPU_token\", \"memory\");\nconst tokenTime = flow.get(\"WPU_tokenTime\", \"memory\");\nif (token) {\n    if (tokenTime && (Date.now() - tokenTime > 60 * 60 * 1000)) {\n        flow.set(\"WPU_token\", null, \"memory\");\n        flow.set(\"WPU_tokenTime\", null, \"memory\");\n        token = null;\n    } else {\n        return [getFlowsMsg(token), null];\n    }\n}\n\n// Fetch a token first\nconst tokenMsg = {\n    _phase: phase, _base: base,\n    url: base + \"/auth/token\", method: \"POST\",\n    headers: { \"Content-Type\": \"application/json\" },\n    payload: {\n        client_id: \"node-red-admin\",\n        grant_type: \"password\",\n        scope: \"*\",\n        username: user,\n        password: pass\n    }\n};\nreturn [null, tokenMsg];\n\nfunction adminBase() {\n    // Server-side only: loopback (this flow runs inside Node-RED) or the\n    // FM_ADMIN_BASE environment variable. NEVER from a dashboard field: that\n    // would allow FM_ADMIN_USER/PASS to be sent to an arbitrary URL\n    // by someone with dashboard access only.\n    const b = (env.get(\"FM_ADMIN_BASE\") || \"\").trim();\n    if (b) { return b.replace(/\\/+$/, \"\"); }\n    let root = \"\";\n    try { root = (RED.settings && RED.settings.httpAdminRoot) || \"\"; } catch (e) { root = \"\"; }\n    return (\"http://127.0.0.1:1880\" + root).replace(/\\/+$/, \"\");\n}\n",
+    "outputs": 2,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": []
+  },
+  {
+    "id": "fm.wp0011",
+    "type": "function",
+    "z": "fm.tab.0001",
+    "name": "[FM] save config",
+    "x": 2620,
+    "y": 240,
+    "wires": [
+      []
+    ],
+    "func": "// [FM] save the input fields\n// WPU_cfg (persistent) contains only non-secret config (user, backupDir).\n// Password and admin token go ONLY to the memory store: they never\n// end up in the (possibly file-based) context on disk. The Admin API URL is\n// no longer read from the dashboard (see adminBase() in fm.wp0010/fm.wp0021/\n// fm.wp0030): loopback or FM_ADMIN_BASE.\nconst c = flow.get(\"WPU_cfg\") || {};\nif (msg.topic === \"user\") { c.user = String(msg.payload || \"\").trim(); }\nif (msg.topic === \"backupDir\") { c.backupDir = String(msg.payload || \"\").trim().replace(/[\\/\\\\]+$/, \"\"); }\nflow.set(\"WPU_cfg\", c);\nif (msg.topic === \"pass\") {\n    flow.set(\"WPU_pass\", msg.payload, \"memory\");\n}\n// forget the saved token when the credentials change\nif (msg.topic === \"user\" || msg.topic === \"pass\") {\n    flow.set(\"WPU_token\", null, \"memory\");\n    flow.set(\"WPU_tokenTime\", null, \"memory\");\n}\nreturn null;\n",
+    "outputs": 1,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": []
+  },
+  {
+    "id": "fm.wp0012",
+    "type": "http request",
+    "z": "fm.tab.0001",
+    "name": "GET /flows",
+    "x": 2940,
+    "y": 560,
+    "wires": [
+      [
+        "fm.wp0015"
+      ]
+    ],
+    "method": "use",
+    "ret": "obj",
+    "paytoqs": "ignore",
+    "url": "",
+    "tls": "",
+    "persist": false,
+    "proxy": "",
+    "insecureHTTPParser": false,
+    "authType": "",
+    "senderr": false,
+    "headers": [],
+    "timeout": 60
+  },
+  {
+    "id": "fm.wp0013",
+    "type": "http request",
+    "z": "fm.tab.0001",
+    "name": "POST /auth/token",
+    "x": 2300,
+    "y": 720,
+    "wires": [
+      [
+        "fm.wp0014"
+      ]
+    ],
+    "method": "use",
+    "ret": "obj",
+    "paytoqs": "ignore",
+    "url": "",
+    "tls": "",
+    "persist": false,
+    "proxy": "",
+    "insecureHTTPParser": false,
+    "authType": "",
+    "senderr": false,
+    "headers": [],
+    "timeout": 60
+  },
+  {
+    "id": "fm.wp0014",
+    "type": "function",
+    "z": "fm.tab.0001",
+    "name": "[FM] process token",
+    "x": 2620,
+    "y": 720,
+    "wires": [
+      [
+        "fm.wp0012"
+      ],
+      [
+        "fm.wp060"
+      ]
+    ],
+    "func": "// [FM] process the POST /auth/token response, then continue to GET /flows\nconst p = msg.payload || {};\nif (msg.statusCode === 200 && p.access_token) {\n    // token only in the memory store: never in the persistent context on disk\n    flow.set(\"WPU_token\", p.access_token, \"memory\");\n    flow.set(\"WPU_tokenTime\", Date.now(), \"memory\");\n    const out = {\n        _phase: msg._phase, _base: msg._base,\n        url: msg._base + \"/flows\", method: \"GET\",\n        headers: { \"Node-RED-API-Version\": \"v2\", \"Authorization\": \"Bearer \" + p.access_token },\n        payload: \"\"\n    };\n    return [out, null];\n}\n// token request failed: do not stop silently, return a clear error\nreturn [null, { payload: \"Admin login failed (status \" + msg.statusCode + \"); Check the user/password fields. Note: with adminAuth without credentials-type Node-RED works with API keys; in that case it is best to run without login on the LAN.\", topic: \"Flow manager error\" }];",
+    "outputs": 2,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": []
+  },
+  {
+    "id": "fm.wp0015",
+    "type": "function",
+    "z": "fm.tab.0001",
+    "name": "[FM] process GET /flows",
+    "x": 3260,
+    "y": 560,
+    "wires": [
+      [
+        "fm.wp0016"
+      ],
+      [
+        "fm.wp0018"
+      ],
+      [
+        "fm.wp061"
+      ],
+      [
+        "fm.wp0081"
+      ]
+    ],
+    "func": "// [FM] process the GET /flows result\n// out1 (check): show current version, then fetch version.json for the flow\n// out2 (apply): download the new flow.json\n// out3 (error): error message\nconst st = flow.get(\"WPU\") || {};\nconst raw = msg.payload;\nconst isV2 = !Array.isArray(raw) && raw && Array.isArray(raw.flows);\nconst flows = isV2 ? raw.flows : (Array.isArray(raw) ? raw : null);\nif (msg.statusCode === 401) {\n    flow.set(\"WPU_token\", null, \"memory\");\n    flow.set(\"WPU_tokenTime\", null, \"memory\");\n    return [null, null, { payload: \"Admin login refused (401): token expired or credentials changed. Press the button again; a new token is then fetched automatically.\", topic: \"Flow manager error\" }];\n}\nif (!flows) {\n    return [null, null, { payload: \"Cannot fetch own flows via the Admin API (status \" + msg.statusCode + \"); Check FM_ADMIN_BASE (environment): example http://127.0.0.1:1880\", topic: \"Flow manager error\" }];\n}\nconst rev = isV2 ? raw.rev : null;\nst.rev = rev;\nst.apiV2 = isV2;\n\n// Current version from the changelog node (\"Line - Changelog\": \"Version 26.5.1 Stable\")\nlet cur = null;\nfor (let i = 0; i < flows.length; i++) {\n    const n = flows[i];\n    if (n && n.name === \"Line - Changelog\" && typeof n.format === \"string\") {\n        const m = /Version (\\d+\\.\\d+\\.\\d+)/.exec(n.format);\n        if (m) { cur = m[1]; break; }\n    }\n}\n// fallback: any node with \"changelog\" in its name (a renamed node does not\n// break version detection)\nif (!cur) {\n    for (let i = 0; i < flows.length; i++) {\n        const n = flows[i];\n        if (!n || !/changelog/i.test(String(n.name || \"\"))) { continue; }\n        const fields = [\"format\", \"info\", \"label\"];\n        for (let j = 0; j < fields.length; j++) {\n            const v = n[fields[j]];\n            if (typeof v === \"string\") {\n                const m = /Version (\\d+\\.\\d+\\.\\d+)/.exec(v);\n                if (m) { cur = m[1]; break; }\n            }\n        }\n        if (cur) { break; }\n    }\n}\nst.currentVersion = cur;\nflow.set(\"WPU\", st);\n// large blob only in the memory store (prevents MB-scale disk writes)\nflow.set(\"WPU_localFlows\", flows, \"memory\");\nnode.status({ text: \"Current version: \" + (cur || \"unknown\") });\n\nconst curText = cur || \"unknown\";\nmsg._phase = msg._phase || \"check\";\nif (msg._phase === \"flowdl\") {\n    // just the fetched flows; no version.json/download needed\n    return [null, null, null, { _phase: \"flowdl\", _base: msg._base }];\n}\nif (msg._phase === \"apply\") {\n    if (!st.latest || !st.latest.flowUrl) {\n        return [null, null, { payload: \"Press [Check HeishaMoNR] first: the tab must know where to fetch the new version from.\", topic: \"Flow manager error\" }];\n    }\n    if (st.latest.checkedAt && (Date.now() - st.latest.checkedAt > 60 * 60 * 1000)) {\n        return [null, null, { payload: \"Update stopped: the last version check is older than one hour, version \" + st.latest.version + \" may be outdated. Press [Check HeishaMoNR] first, then [Update HeishaMoNR] again.\", topic: \"Flow manager error\" }];\n    }\n    const out = {\n        _phase: \"apply\", _base: msg._base,\n        url: st.latest.flowUrl + (String(st.latest.flowUrl).indexOf(\"?\") >= 0 ? \"&\" : \"?\") + \"cb=\" + Date.now(), method: \"GET\", // v4.4.1: already normalized at storage time; encodeUri here produced %2520 = a live 404\n        headers: {}, payload: \"\"\n    };\n    return [null, out, null];\n}\n// check branch: fetch version info for the flow AND this tab (one click, one GET /flows)\nconst out = {\n    _phase: \"check\", _base: msg._base, _cur: curText,\n    url: \"https://raw.githubusercontent.com/edterbak/HeishaMoNR/main/version.json?cb=\" + Date.now(),\n    method: \"GET\", headers: {}, payload: \"\"\n};\nreturn [out, null, null, null];",
+    "outputs": 4,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": []
+  },
+  {
+    "id": "fm.wp0016",
+    "type": "http request",
+    "z": "fm.tab.0001",
+    "name": "GET version.json",
+    "x": 3580,
+    "y": 560,
+    "wires": [
+      [
+        "fm.wp0019"
+      ]
+    ],
+    "method": "use",
+    "ret": "obj",
+    "paytoqs": "ignore",
+    "url": "",
+    "tls": "",
+    "persist": false,
+    "proxy": "",
+    "insecureHTTPParser": false,
+    "authType": "",
+    "senderr": false,
+    "headers": [],
+    "timeout": 60
+  },
+  {
+    "id": "fm.wp0017",
+    "type": "http request",
+    "z": "fm.tab.0001",
+    "name": "GET repo page (fallback)",
+    "method": "use",
+    "ret": "txt",
+    "paytoqs": "ignore",
+    "url": "",
+    "tls": "",
+    "persist": false,
+    "proxy": "",
+    "insecureHTTPParser": false,
+    "authType": "",
+    "senderr": false,
+    "headers": [],
+    "x": 4220,
+    "y": 640,
+    "wires": [
+      [
+        "fm.wp001a"
+      ]
+    ],
+    "timeout": 60
+  },
+  {
+    "id": "fm.wp0018",
+    "type": "http request",
+    "z": "fm.tab.0001",
+    "name": "GET new flow.json",
+    "x": 3580,
+    "y": 720,
+    "wires": [
+      [
+        "fm.wp0021"
+      ]
+    ],
+    "method": "use",
+    "ret": "obj",
+    "paytoqs": "ignore",
+    "url": "",
+    "tls": "",
+    "persist": false,
+    "proxy": "",
+    "insecureHTTPParser": false,
+    "authType": "",
+    "senderr": false,
+    "headers": [],
+    "timeout": 60
+  },
+  {
+    "id": "fm.wp0019",
+    "type": "function",
+    "z": "fm.tab.0001",
+    "name": "[FM] compare versions",
+    "x": 3900,
+    "y": 560,
+    "wires": [
+      [
+        "fm.wp0007"
+      ],
+      [
+        "fm.wp0008"
+      ],
+      [
+        "fm.wp062"
+      ],
+      [
+        "fm.wp0017"
+      ]
+    ],
+    "func": "// [FM] compare versions (after version.json is fetched)\n// out1: \"Installed\" field | out2: \"Available\" field | out3: toast/status\n// out4: if version.json is missing -> repo scan (fallback)\nconst st = flow.get(\"WPU\") || {};\nconst cur = msg._cur || st.currentVersion || \"unknown\";\nconst v = msg.payload;\nif (msg.statusCode !== 200 || !v || !v.version) {\n    // version.json not offered by the repo yet: scan the regular repo page\n    return [ { payload: cur }, { payload: \"-\" }, null,\n        { url: \"https://github.com/edterbak/HeishaMoNR\", method: \"GET\",\n          headers: { \"User-Agent\": \"HeishaMoNR-WP-Update-tab\" }, payload: \"\" } ];\n}\nif (!/^\\d+\\.\\d+\\.\\d+$/.test(String(v.version))) {\n    return [ { payload: cur }, { payload: \"-\" },\n        { payload: \"version.json contains an unexpected version format (\\\"\" + v.version + \"\\\"); only X.Y.Z (stable) is supported.\", topic: \"Flow manager error\" },\n        null ];\n}\nconst fq = normUrl(v.flowUrl);\nif (!/^https:\\/\\/raw\\.githubusercontent\\.com\\/edterbak\\/HeishaMoNR\\//.test(fq)) {\n    return [ { payload: cur }, { payload: \"-\" },\n        { payload: \"version.json contains a flowUrl outside the HeishaMoNR repo (\" + v.flowUrl + \"); download refused.\", topic: \"Flow manager error\" },\n        null ];\n}\nst.latest = { version: v.version, flowUrl: fq, notes: v.notes || \"\", checkedAt: Date.now() };\nflow.set(\"WPU\", st);\nconst curKnown = !!(cur && cur !== \"unknown\");\nif (!curKnown) {\n    return [ { payload: cur }, { payload: v.version },\n        { payload: \"Current version unknown (no changelog node found); available: \" + v.version + \". [Update HeishaMoNR] still works (with the 1-hour check), but check manually whether the update is really needed.\" + (v.notes ? \" Notes: \" + v.notes : \"\"), topic: \"Flow manager\" },\n        null ];\n}\nif (isNewerVersion(cur, v.version)) {\n    return [ { payload: cur }, { payload: v.version + \" (update!)\" },\n        { payload: \"Update available: \" + v.version + \". Make a [Back up settings] first, then press [Update HeishaMoNR].\" + (v.notes ? \" Notes: \" + v.notes : \"\"), topic: \"Flow manager\" },\n        null ];\n}\nreturn [ { payload: cur }, { payload: v.version },\n    { payload: \"Up to date (\" + cur + \").\", topic: \"Flow manager\" },\n    null ];\n\nfunction normUrl(u) {\n    // v4.4.1: spaces -> %20, existing percent-encoding (done by the repo scan) is preserved\n    return String(u).replace(/%(?![0-9A-Fa-f]{2})/g, \"%25\").replace(/ /g, \"%20\");\n}\nfunction isNewerVersion(a, b) {\n    // NB: \"unknown\" is NOT \"older\": otherwise every check would report a phantom update\n    if (!a || a === \"unknown\") { return false; }\n    const pa = String(a).split(\".\").map(Number);\n    const pb = String(b).split(\".\").map(Number);\n    for (let i = 0; i < 3; i++) {\n        const x = pa[i] || 0, y = pb[i] || 0;\n        if (y > x) { return true; }\n        if (y < x) { return false; }\n    }\n    return false;\n}",
+    "outputs": 4,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": []
+  },
+  {
+    "id": "fm.wp001a",
+    "type": "function",
+    "z": "fm.tab.0001",
+    "name": "[FM] repo-scan (fallback)",
+    "func": "// [FM] fallback: no version.json in the repo; scan the HTML of the repo root.\n// The GitHub API is rate-limited, the regular page is simply available.\n// The outputs are identical to [FM] compare versions.\nconst st = flow.get(\"WPU\") || {};\nconst cur = st.currentVersion || \"unknown\";\nif (msg.statusCode !== 200 || typeof msg.payload !== \"string\") {\n    return [null, null, { payload: \"Cannot read the repo contents (status \" + msg.statusCode + \"). Check in the browser whether github.com/edterbak/HeishaMoNR is reachable; see the FR for version.json.\", topic: \"Flow manager error\" }];\n}\nconst re = /flows \\((\\d+\\.\\d+\\.\\d+) stable\\)\\.json/g;\nlet best = null; let m;\nwhile ((m = re.exec(msg.payload)) !== null) {\n    const v = m[1];\n    if (!best || isNewer(best, v)) { best = v; }\n}\nif (!best) {\n    return [null, null, { payload: \"No \\\"flows (X.Y.Z stable).json\\\" found in the repo root. Did the naming at edterbak change? Report it.\", topic: \"Flow manager error\" }];\n}\nconst enc = encodeURI(\"flows (\" + best + \" stable).json\");\nst.latest = {\n    version: best,\n    flowUrl: \"https://raw.githubusercontent.com/edterbak/HeishaMoNR/main/\" + enc,\n    notes: \"(via repo scan)\",\n    checkedAt: Date.now()\n};\nflow.set(\"WPU\", st);\nconst curKnown = !!(cur && cur !== \"unknown\");\nif (!curKnown) {\n    return [ { payload: cur }, { payload: best },\n        { payload: \"Current version unknown (no changelog node found); available: \" + best + \" (via repo scan). Check manually whether the update is needed.\", topic: \"Flow manager\" } ];\n}\nconst isNew = isNewer(cur, best);\nif (isNew) {\n    return [ { payload: cur }, { payload: best + \" (update!)\" },\n        { payload: \"Update available: \" + best + \" (via repo scan). Make a [Back up settings] first, then press [Update HeishaMoNR].\", topic: \"Flow manager\" } ];\n}\nreturn [ { payload: cur }, { payload: best },\n    { payload: \"Up to date (\" + cur + \").\", topic: \"Flow manager\" } ];\n\nfunction isNewer(a, b) {\n    if (!a || a === \"unknown\") { return false; }\n    const pa = String(a).split(\".\").map(Number);\n    const pb = String(b).split(\".\").map(Number);\n    for (let i = 0; i < 3; i++) {\n        const x = pa[i] || 0, y = pb[i] || 0;\n        if (y > x) { return true; }\n        if (y < x) { return false; }\n    }\n    return false;\n}",
+    "outputs": 3,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 4540,
+    "y": 640,
+    "wires": [
+      [
+        "fm.wp0007"
+      ],
+      [
+        "fm.wp0008"
+      ],
+      [
+        "fm.wp063"
+      ]
+    ]
+  },
+  {
+    "id": "fm.wp0020",
+    "type": "function",
+    "z": "fm.tab.0001",
+    "name": "[FM] backup: all of global context",
+    "x": 1980,
+    "y": 800,
+    "wires": [
+      [
+        "fm.wp0025"
+      ],
+      [
+        "fm.wp0047"
+      ]
+    ],
+    "func": "// [FM] settings backup: dump the COMPLETE global context\n// (settings like F_RTC/F_CCC/F_SS, but also TOP*/kwh*/COP* history: everything).\n// Own WPU_ state is skipped: otherwise every backup would contain the previous\n// backup and the files would grow without limit. Refresh the download token.\n// out1: file with timestamp (archive) | out2: fixed latest copy (for [Restore backup])\nconst keys = global.keys() || [];\nconst dump = {};\nfor (const k of keys) {\n    if (k.indexOf(\"WPU_\") === 0) { continue; }\n    try { dump[k] = global.get(k); } catch (e) { /* skip not serializable */ }\n}\nconst st = flow.get(\"WPU\") || {};\nconst c = flow.get(\"WPU_cfg\") || {};\nconst dir = (c.backupDir || \"\").replace(/[\\/\\\\]+$/, \"\");\nconst pfx = dir ? dir + \"/\" : \"\";\nconst ts = new Date().toISOString();\nconst stamp = ts.slice(0, 19).replace(/[:T]/g, \"-\");\nconst backup = {\n    meta: {\n        generated: ts,\n        flowVersion: st.currentVersion || \"unknown\",\n        nodeRedFlow: \"HeishaMoNR [Flow manager] settings-backup\",\n        nodeCount: Object.keys(dump).length\n    },\n    globalContext: dump\n};\n// backup dump and download token only in the memory store: the full\n// global-contextDump does not belong in the persistent context on disk\nglobal.set(\"WPU_BACKUP\", backup, \"memory\");\nflow.set(\"WPU_dlToken\", \"wp\" + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36), \"memory\");\nflow.set(\"WPU_dlTokenTime\", Date.now(), \"memory\");\nconst payload = JSON.stringify(backup, null, 2);\nmsg.payload = payload;\nmsg.filename = pfx + \"wp-backup-\" + stamp + \".json\";\nnode.status({ text: \"Backup: \" + msg.filename });\nreturn [msg, { payload: payload, filename: pfx + \"wp-backup-latest.json\" }];\n",
+    "outputs": 2,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": []
+  },
+  {
+    "id": "fm.wp0021",
+    "type": "function",
+    "z": "fm.tab.0001",
+    "name": "[FM] process new flow.json",
+    "x": 3900,
+    "y": 720,
+    "wires": [
+      [
+        "fm.wp0022"
+      ],
+      [
+        "fm.wp064"
+      ]
+    ],

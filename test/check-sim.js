@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// NR-FlowManager check simulation - v0.2.2
+// NR-FlowManager check simulation - v0.3.0
 // End-to-end walks against a mocked HTTP layer:
 //  A-E: the full [Check all flows] run (registry -> 5x version.json ->
 //      read-only GET /flows -> report), the adminAuth path, the catch path,
-//      a failed per-flow fetch, and the WP-tab marker fallback.
+//      a failed per-flow fetch, and the HeishaMoNR changelog-node marker.
 //  F-G: the [Update manager] self-update run (GET /flows -> version.json ->
 //      flow-manager-tab.json -> GET /nodes -> POST /flows -> verdict) and the
 //      up-to-date short-circuit.
@@ -17,14 +17,17 @@ function must(cond, msg) { if (!cond) { console.log('ABORT: ' + msg); process.ex
 
 const TAB = JSON.parse(fs.readFileSync('flow-manager-tab.json', 'utf8'));
 const REG = JSON.parse(fs.readFileSync('flows.json', 'utf8'));
-const brainFn = new Function('msg', 'env', 'context', 'node', TAB.find(n => n.id === 'fm.brain').func);
+const brainFn = new Function('msg', 'env', 'context', 'node', 'flow', TAB.find(n => n.id === 'fm.brain').func);
 
 const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64');
 const gh = o => JSON.stringify({ name: 'x', content: b64(o), encoding: 'base64' });
 
 function mkCtx() {
-    const mem = {}, file = {};
-    return { get: (k, s) => (s === 'file' ? file[k] : mem[k]), set: (k, v, s) => { if (s === 'file') file[k] = v; else mem[k] = v; }, _file: file, _mem: mem };
+    const mem = {}, file = {};            // node context (st)
+    const fmem = {}, ffile = {};          // flow context (FM_* markers, 'file' store)
+    const ctx = { get: (k, s) => (s === 'file' ? file[k] : mem[k]), set: (k, v, s) => { if (s === 'file') file[k] = v; else mem[k] = v; }, _file: file, _mem: mem };
+    ctx.flow = { get: (k, s) => (s === 'file' ? ffile[k] : fmem[k]), set: (k, v, s) => { if (s === 'file') ffile[k] = v; else fmem[k] = v; }, _file: ffile, _mem: fmem };
+    return ctx;
 }
 const mkEnv = (v = {}) => ({ get: k => v[k] });
 
@@ -33,14 +36,14 @@ const live = { flows: [
     { id: '743a62898f598be4', type: 'tab', info: 'NR-Somfy - Somfy Tahoma APIs tab, v0.7.19. Self-update.' },
     { id: 'clu0002', type: 'inject', props: [{ p: 'payload', v: '0.6.10' }] },
     { id: 'habridge.tab.0001', type: 'tab', info: 'HA Bridge v1.5.2 (see version.json / CHANGELOG.md)' },
-    { id: 'fm.tab.0001', type: 'tab', info: 'NR-FlowManager - Flow manager, v0.2.2.' }
+    { id: 'fm.tab.0001', type: 'tab', info: 'NR-FlowManager - Flow manager, v0.3.0.' }
 ], rev: 7 };
 
 // A scripted run: press `payload`, then answer each issued request via `handlers`
 // ({ url substring -> {code, payload} | 'ERR' } | a function(msg) -> resp).
 function run(ctx, envVars, handlers, payload) {
     const log = [];
-    let r = brainFn({ payload: payload || 'check' }, mkEnv(envVars), ctx, {});
+    let r = brainFn({ payload: payload || 'check' }, mkEnv(envVars), ctx, {}, ctx.flow);
     for (let hop = 0; hop < 30; hop++) {
         if (!r[0]) break;
         const m = r[0];
@@ -50,10 +53,10 @@ function run(ctx, envVars, handlers, payload) {
         log.push({ method: m.method, url: m.url, headers: m.headers || {}, payload: m.payload });
         const h = handlers[key];
         if (h === 'ERR') {
-            r = brainFn({ error: { message: 'connect ECONNREFUSED 127.0.0.1:1880' } }, mkEnv(envVars), ctx, {});
+            r = brainFn({ error: { message: 'connect ECONNREFUSED 127.0.0.1:1880' } }, mkEnv(envVars), ctx, {}, ctx.flow);
         } else {
             const resp = typeof h === 'function' ? h(m, log.length) : h;
-            r = brainFn({ statusCode: resp.code, payload: resp.payload }, mkEnv(envVars), ctx, {});
+            r = brainFn({ statusCode: resp.code, payload: resp.payload }, mkEnv(envVars), ctx, {}, ctx.flow);
         }
         if (log.length > 29) { console.log('ABORT: run exceeded 30 hops'); process.exit(2); }
     }
@@ -62,7 +65,7 @@ function run(ctx, envVars, handlers, payload) {
 
 // ---------- scenario A: happy path, no adminAuth ----------
 let ctx = mkCtx();
-const remotes = { 'NR-Somfy': '0.7.19', 'NR-Climate': '0.6.11', 'HeishamonNR-ha-bridge': '1.5.2', 'HeishamonNR-update-tab': '4.12.15', 'NR-FlowManager': '0.2.2' };
+const remotes = { 'NR-Somfy': '0.7.19', 'NR-Climate': '0.6.11', 'HeishamonNR-ha-bridge': '1.5.2', 'HeishaMoNR': '26.5.1', 'NR-FlowManager': '0.3.0' };
 const handlers = {};
 handlers['NR-FlowManager/contents/flows.json'] = { code: 200, payload: JSON.parse(gh(REG)) };
 Object.keys(remotes).forEach(repo => handlers[repo + '/contents/version.json'] = { code: 200, payload: JSON.parse(gh({ version: remotes[repo] })) });
@@ -79,12 +82,12 @@ check(!log[6].headers['Authorization'], 'A: no Authorization header without admi
 check(r[1].payload === '0.7.19 · up to date', 'A: somfy line');
 check(r[2].payload === '0.6.11 · UPDATE AVAILABLE', 'A: climate line');
 check(r[3].payload === '1.5.2 · up to date', 'A: bridge line');
-check(r[4].payload === '4.12.15 · not found in live flows', 'A: wp tab line');
-check(r[5].payload === '0.2.2 · up to date', 'A: manager line (own marker)');
+check(r[4].payload === '26.5.1 · not found in live flows', 'A: HeishaMoNR line');
+check(r[5].payload === '0.3.0 · up to date', 'A: manager line (own marker)');
 check(r[6].payload.startsWith('Checked 5 flow(s): 1 update(s) available'), 'A: summary');
 check(/ · checked \d{1,2}-\d{1,2} \d{2}:\d{2}\.$/.test(r[6].payload), 'A: status ends with the checked-stamp');
-check(ctx._mem.FM_lastCheck.status.startsWith('Checked 5 flow(s): 1 update(s) available'), 'A: persisted');
-check(ctx._mem.FM_lastCheck.lines[1] === '0.6.11 · UPDATE AVAILABLE', 'A: persisted lines');
+check(ctx.flow._file.FM_lastCheck.status.startsWith('Checked 5 flow(s): 1 update(s) available'), 'A: persisted');
+check(ctx.flow._file.FM_lastCheck.lines[1] === '0.6.11 · UPDATE AVAILABLE', 'A: persisted lines');
 check(ctx._mem.st.check === null, 'A: state cleared');
 
 // ---------- scenario B: adminAuth (401 -> token -> Bearer retry) ----------
@@ -108,7 +111,7 @@ const handlersC = Object.assign({}, handlers, { '/flows': 'ERR' });
 const c = run(ctx, {}, handlersC);
 check(c.log.length === 7, 'C: 7 calls before the failure');
 check(c.r[6].payload.startsWith('Check failed: network error (flows)'), 'C: fail mentions phase');
-check(ctx._mem.FM_lastCheck.status.startsWith('Check failed: network error'), 'C: failure persisted');
+check(ctx.flow._file.FM_lastCheck.status.startsWith('Check failed: network error'), 'C: failure persisted');
 check(ctx._mem.st.check === null, 'C: state cleared after fail');
 
 // ---------- scenario D: one repo's version.json 500 -> line reports it, run continues ----------
@@ -119,32 +122,32 @@ check(d.log.length === 7, 'D: still 7 calls (failed fetch does not abort)');
 check(d.r[2].payload === 'check failed (HTTP 500)', 'D: climate line reports the failure');
 check(d.r[6].payload.startsWith('Checked 5 flow(s): 0 update(s) available, 1 check(s) failed'), 'D: summary counts the failure');
 
-// ---------- scenario E: WP tab version stripped by an editor Deploy, boot inject fallback ----------
+// ---------- scenario E: HeishaMoNR package live, changelog-node marker reads its version ----------
 ctx = mkCtx();
 const liveE = { flows: live.flows.concat([
-    { id: 'wpu-tab-0001', type: 'tab', label: 'WP Update' },
-    { id: 'wpu00c2', type: 'inject', payload: 'Running tab version 4.12.14.' }
+    { id: 'clg1', name: 'Line - Changelog', type: 'ui_template', format: 'Version 26.5.0 Stable' }
 ]), rev: 11 };
 const handlersE = Object.assign({}, handlers, { '/flows': { code: 200, payload: liveE } });
 const e = run(ctx, {}, handlersE);
 check(e.log.length === 7, 'E: 7 calls');
-check(e.r[4].payload === '4.12.15 · UPDATE AVAILABLE', 'E: fallback reads 4.12.14 from the boot inject payload');
-check(e.r[6].payload.startsWith('Checked 5 flow(s): 2 update(s) available'), 'E: summary counts the WP tab update');
+check(e.r[4].payload === '26.5.1 · UPDATE AVAILABLE', 'E: changelog-node reads 26.5.0 from the Line - Changelog format field');
+check(e.r[6].payload.startsWith('Checked 5 flow(s): 2 update(s) available'), 'E: summary counts the HeishaMoNR update');
 
 // ---------- scenario F: [Update manager] self-update end-to-end ----------
 ctx = mkCtx();
-// an OLD manager (v0.1.2) is live; the repo offers v0.2.2 (the real TAB file)
+// an OLD manager (v0.1.2) is live; the repo offers v0.3.0 (the real TAB file)
 const liveF = { flows: [
     { id: '743a62898f598be4', type: 'tab', info: 'NR-Somfy, v0.7.19' },
     { id: 'clu0002', type: 'inject', props: [{ p: 'payload', v: '0.6.14' }] },
     { id: 'fm.tab.0001', type: 'tab', info: 'NR-FlowManager - Flow manager, v0.1.2.' },
     { id: 'fm.page', type: 'ui_tab', name: 'Flow manager' },
-    { id: 'fm.btn.check', type: 'ui_button' }
+    { id: 'fm.btn.check', type: 'ui_button' },
+    { id: 'fm.wp0010', type: 'function' }
 ], rev: 21 };
 const paletteTypes = Array.from(new Set(TAB.map(n => n.type)));
 const handlersF = {
     '/flows': { code: 200, payload: liveF },
-    'NR-FlowManager/contents/version.json': { code: 200, payload: JSON.parse(gh({ version: '0.2.2' })) },
+    'NR-FlowManager/contents/version.json': { code: 200, payload: JSON.parse(gh({ version: '0.3.0' })) },
     'NR-FlowManager/contents/flow-manager-tab.json': { code: 200, payload: JSON.parse(gh(TAB)) },
     '/nodes': { code: 200, payload: [{ types: paletteTypes }] }
 };
@@ -161,24 +164,24 @@ const fBody = JSON.parse(f.log[4].payload);
 check(fBody.rev === 21, 'F: POST carries the live rev');
 check(fBody.flows.filter(n => /^fm\./.test(String(n.id))).length === TAB.length, 'F: merged contains exactly the new fm.* set');
 check(fBody.flows.filter(n => !/^fm\./.test(String(n.id))).length === 2, 'F: non-fm live nodes preserved');
-check(ctx._mem.FM_selfSnapshot && ctx._mem.FM_selfSnapshot.version === '0.1.2' && ctx._mem.FM_selfSnapshot.flows.length === 3, 'F: pre-deploy snapshot of the old fm nodes');
-check(ctx._mem.FM_selfPending === null, 'F: pending marker cleared after the 200 response');
-check(f.r[5].payload === '0.2.2 · deployed', 'F: fm line deployed');
-check(f.r[6].payload.includes('updated to v0.2.2'), 'F: status confirms v0.2.2');
+check(ctx.flow._file.FM_selfSnapshot && ctx.flow._file.FM_selfSnapshot.version === '0.1.2' && ctx.flow._file.FM_selfSnapshot.flows.length === 4, 'F: pre-deploy snapshot of the old fm nodes (incl. fm.wp0010)');
+check(ctx.flow._file.FM_selfPending === null, 'F: pending marker cleared after the 200 response');
+check(f.r[5].payload === '0.3.0 · deployed', 'F: fm line deployed');
+check(f.r[6].payload.includes('updated to v0.3.0'), 'F: status confirms v0.3.0');
 
 // ---------- scenario G: self-update with no newer version ----------
 ctx = mkCtx();
 const handlersG = {
     '/flows': { code: 200, payload: { flows: live.flows, rev: 7 } },
-    'NR-FlowManager/contents/version.json': { code: 200, payload: JSON.parse(gh({ version: '0.2.2' })) }
+    'NR-FlowManager/contents/version.json': { code: 200, payload: JSON.parse(gh({ version: '0.3.0' })) }
 };
 const g = run(ctx, {}, handlersG, 'selfupdate');
 check(g.log.length === 2, 'G: 2 calls only (flows + version.json), got ' + g.log.length);
 check(!g.log.some(c => c.method === 'POST'), 'G: no POST when up to date');
-check(g.r[5].payload === '0.2.2 · up to date', 'G: fm line up to date');
-check(g.r[6].payload === 'Flow manager v0.2.2 is up to date.', 'G: status up to date');
+check(g.r[5].payload === '0.3.0 · up to date', 'G: fm line up to date');
+check(g.r[6].payload === 'Flow manager v0.3.0 is up to date.', 'G: status up to date');
 check(ctx._mem.st.self === null, 'G: state cleared');
 
 // ---------- report ----------
-console.log('\nNR-FlowManager check simulation v0.2.2: ' + pass + ' pass, ' + failCnt + ' fail');
+console.log('\nNR-FlowManager check simulation v0.3.0: ' + pass + ' pass, ' + failCnt + ' fail');
 if (failCnt) { fails.forEach(f => console.log('  FAIL: ' + f)); process.exit(1); }

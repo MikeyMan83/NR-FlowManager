@@ -1,3 +1,22 @@
+## [0.3.0] - 2026-12-10
+
+### Added
+
+- **The WP update tab is absorbed into the Flow manager** as the `fm.wp*` cluster (72 nodes ported from HeishamonNR-update-tab v4.12.15): the HeishaMoNR check/apply machine and the global-context backup/restore chain now live on the manager tab (`HeishaMoNR` and `Backup & admin` groups). The old WP Update tab keeps running in parallel untouched as the rollback path; removing it is a separate later release.
+- Registry entry 4 now tracks Ed's HeishaMoNR PACKAGE (`edterbak/HeishaMoNR`) with a new `changelog-node` marker: the installed version is read from the live `Line - Changelog` node's `Version X.Y.Z` text (renamed-node fallback via `/changelog/i`), exactly like the WP tab did.
+- `[Update HeishaMoNR]` applies a package update from the manager tab: `[Check HeishaMoNR]` first (1-hour window), id-stable merge with broker/global-config/env preservation, palette pre-flight, `wp-preupdate-flows-` snapshot, disabled-tab carry-over, full id-rebuild with label-net cleanup.
+- Backup & restore on the manager tab: `wp-backup-latest.json` archive (+ token-gated `/fmwp/backup` download), flow download (`/fmwp/flows`), and the snapshot-gated restore chain. Disk file names unchanged for `restore-helper.json` compatibility.
+- `test/wp-harness.js`: the WP tab harness ported to the fm repo (148 checks against the absorbed cluster with a synthetic HeishaMoNR package stand-in).
+
+### Changed
+
+- Ids `wpu*` -> `fm.wp*` (matches the fm self-update `/^fm\./` gate, so v0.2.2 installs v0.3.0 with one `[Update manager]` press), env `WPU_ADMIN_*` -> `FM_ADMIN_*`, endpoints `/wpupdate/*` -> `/fmwp/*`, topics `WP Update ...` -> `Flow manager ...`.
+- `FM_lastCheck` / `FM_selfPending` / `FM_selfSnapshot` moved to the flow-scoped 'file' store: NODE context is private per node, so `fm.verfn` could never read what `fm.brain` wrote (live-proven by Somfy v0.7.20). This also fixes the boot restore that v0.2.2's default-store switch missed.
+- The absorbed cluster drops the old self-update machine (wpu0090-wpu0097): `[Update manager]` on the fm tab owns manager self-updates now; `fm.wp0015` is trimmed to 4 outputs.
+
+### Fixed
+
+- `fm.brain` changelog marker: the id-gated early return no longer blocks the id-less `changelog-node` kind (real live flows always carry ids), and the `inject-payload` marker kind (used by the Climate registry entry) is kept.
 ## [0.2.2] - 2026-12-10
 
 ### Fixed (live-found on the first real self-update, v0.2.1's ride)
