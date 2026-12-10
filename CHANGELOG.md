@@ -1,3 +1,11 @@
+## [0.3.1] - 2026-12-10
+
+### Changed
+
+- **One-tap HeishaMoNR update** (Michael: "Those double tap updates need to go"): `[Update HeishaMoNR]` now does its own fresh version check inside the same press, then downloads and deploys, exactly like the Somfy/Climate/bridge update buttons. No `[Check HeishaMoNR]` press first, no 1-hour freshness window, nothing stale. `[Check HeishaMoNR]` stays as the read-only status view.
+- `fm.wp0019` gained a 5th output wired straight into the download/merge machine (apply phase only; the check phase never downloads), and the repo-scan fallback (`fm.wp001a`, used only if Ed's version.json ever 404s) got the same one-tap continuation with the phase forwarded through the scan.
+- Unknown current version still refuses to deploy (no phantom updates); 401/409 retry messages no longer ask for a check press.
+- `fm.wp0015`'s legacy download port stays wired but idle (editor stability; the download now leaves `fm.wp0019` out5).
 ## [0.3.0] - 2026-12-10
 
 ### Added

@@ -1,4 +1,4 @@
 {
-  "version": "0.3.0",
-  "notes": "Absorbs the WP update tab functionality (the old tab keeps running in parallel, untouched): the fm.wp* cluster updates Ed's HeishaMoNR package (check + apply with the battle-tested id-stable merge machine) and carries the global-context backup/restore chain; registry entry 4 now tracks the HeishaMoNR package (changelog marker); FM_lastCheck/FM_selfPending/FM_selfSnapshot moved to the flow 'file' store so the boot restore and self-update verdict actually fire (node context is private per node - Somfy v0.7.20 lesson)."
+  "version": "0.3.1",
+  "notes": "One-tap HeishaMoNR update: [Update HeishaMoNR] now does its own fresh version check inside the same press (check + download + deploy, the Somfy/Climate button pattern) - no [Check HeishaMoNR] first, no 1-hour freshness window. fm.wp0019/fm.wp001a gained a download output wired into the merge machine; the check button stays read-only status. Retry messages (401/409) no longer ask for a check press."
 }

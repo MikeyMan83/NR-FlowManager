@@ -1,4 +1,4 @@
-// HeishaMoNR cluster verification harness - NR-FlowManager v0.3.0 port.
+// HeishaMoNR cluster verification harness - NR-FlowManager v0.3.1 port.
 // Runs the REAL fm.wp* func code (absorbed from the WP Update tab v4.12.15)
 // from flow-manager-tab.json against a SYNTHETIC HeishaMoNR package stand-in
 // (the sandbox has no internet; the real flows (26.5.1 stable).json cannot be
@@ -107,14 +107,14 @@ section('T1 fm.wp0015 verwerk GET /flows (synthetic 26.5.1)');
     ok(c.stores.default.WPU.rev === 'rev123' && c.stores.default.WPU.apiV2 === true, 'rev + apiV2 stored');
     ok(Array.isArray(c.stores.memory.WPU_localFlows) && c.stores.memory.WPU_localFlows.length === local.length, 'localFlows in MEMORY store');
     ok(!('WPU_localFlows' in c.stores.default), 'localFlows NOT in persisted store');
-    // apply phase with fresh latest
-    c.stores.default.WPU.latest = { version: '26.5.1', flowUrl: 'https://raw.githubusercontent.com/edterbak/HeishaMoNR/main/flows%20(26.5.1%20stable).json', checkedAt: Date.now() };
+    // v0.3.1 one-tap: the apply press fetches version.json itself (no prior check, no freshness window)
     const outA = c.run('fm.wp0015', { statusCode: 200, payload: { flows: local, rev: 'rev123' }, _phase: 'apply', _base: 'http://127.0.0.1:1880' });
-    ok(outA[1] && outA[1].url.startsWith(c.stores.default.WPU.latest.flowUrl) && /\?[&a-z]*cb=\d+$/.test(outA[1].url) && outA[1].method === 'GET', 'apply -> download flowUrl + cache-buster', outA[1] && outA[1].url);
-    // stale check refused
-    c.stores.default.WPU.latest.checkedAt = Date.now() - 2 * 3600 * 1000;
-    const outS = c.run('fm.wp0015', { statusCode: 200, payload: { flows: local, rev: 'r' }, _phase: 'apply', _base: 'http://127.0.0.1:1880' });
-    ok(outS[2] && /older than one hour/.test(outS[2].payload), 'stale check refused');
+    ok(outA[1] === null && outA[2] === null, 'apply no longer downloads blindly (out2/out3 idle since v0.3.1)');
+    ok(outA[0] && outA[0]._phase === 'apply' && outA[0]._cur === '26.5.1' && outA[0].url.startsWith('https://raw.githubusercontent.com/edterbak/HeishaMoNR/main/version.json') && /\?cb=\d+$/.test(outA[0].url) && outA[0].method === 'GET', 'apply -> fresh version.json fetch (one-tap, cache-busted, current version carried)', outA[0] && outA[0].url);
+    // works with NO prior check in the state at all (the old gate is gone)
+    const cA = makeCtx();
+    const outA2 = cA.run('fm.wp0015', { statusCode: 200, payload: { flows: makeLocal(), rev: 'r' }, _phase: 'apply', _base: 'http://127.0.0.1:1880' });
+    ok(outA2[0] && outA2[0].url.includes('version.json'), 'apply works with an EMPTY WPU state (no [Check HeishaMoNR] needed first)');
     // 401 clears memory token only
     c.stores.memory.WPU_token = 'old'; c.stores.memory.WPU_tokenTime = Date.now();
     c.stores.default.WPU.token = 'persisted-should-not-exist';
@@ -199,6 +199,25 @@ section('T5 fm.wp0019 version compare + allowlist + unknown-cur');
     c = mk();
     out = c.run('fm.wp0019', { statusCode: 404, payload: 'Not Found', _cur: '26.5.1' });
     ok(out[3] && out[3].url === 'https://github.com/edterbak/HeishaMoNR', 'version.json 404 -> repo-scan fallback');
+    ok(out[4] === null, '404 branch emits no download');
+  const c404 = mk();
+  const r404 = c404.run('fm.wp0019', { statusCode: 404, payload: 'Not Found', _cur: '26.5.1', _phase: 'apply', _base: 'http://127.0.0.1:1880' });
+  ok(r404[3] && r404[3]._phase === 'apply' && r404[3]._base === 'http://127.0.0.1:1880', 'repo-scan fallback carries the apply phase onward (one-tap continues through the scan)');
+  // v0.3.1 one-tap apply-phase behavior
+  const FQ = 'https://raw.githubusercontent.com/edterbak/HeishaMoNR/main/flows%20(26.6.0%20stable).json';
+  c = mk();
+  out = c.run('fm.wp0019', { statusCode: 200, payload: { version: '26.6.0', flowUrl: FQ }, _cur: '26.5.1', _phase: 'apply', _base: 'http://127.0.0.1:1880' });
+  ok(out[4] && out[4]._phase === 'apply' && out[4]._base === 'http://127.0.0.1:1880' && out[4].url.startsWith(FQ) && /\?cb=\d+$/.test(out[4].url) && out[4].method === 'GET', 'apply + newer -> download msg on out5 (ONE tap)', out[4] && out[4].url);
+  ok(out[1].payload === '26.6.0 (update!)' && /Updating: 26\.5\.1 -> 26\.6\.0/.test(out[2].payload) && !/press \[Update HeishaMoNR\]/.test(out[2].payload), 'apply toast says "Updating", not "press the button"', [out[1].payload, out[2] && out[2].payload]);
+  c = mk();
+  out = c.run('fm.wp0019', { statusCode: 200, payload: { version: '26.5.1', flowUrl: 'https://raw.githubusercontent.com/edterbak/HeishaMoNR/main/flows%20(26.5.1%20stable).json' }, _cur: '26.5.1', _phase: 'apply' });
+  ok(out[4] === null && out[2] && /Up to date \(26\.5\.1\)\./.test(out[2].payload), 'apply + same version -> "Up to date.", no download');
+  c = mk();
+  out = c.run('fm.wp0019', { statusCode: 200, payload: { version: '26.6.0', flowUrl: FQ }, _cur: '26.5.1', _phase: 'check' });
+  ok(out[4] === null, 'CHECK phase never downloads (out5 idle)');
+  c = mk();
+  out = c.run('fm.wp0019', { statusCode: 200, payload: { version: '26.6.0', flowUrl: FQ }, _cur: 'unknown', _phase: 'apply' });
+  ok(out[4] === null && out[2] && /refuses while the current version is unknown/.test(out[2].payload), 'apply + unknown cur -> honest refusal, no phantom download');
     c = mk();
     out = c.run('fm.wp0019', { statusCode: 200, payload: { version: '26.6.0-beta', flowUrl: 'https://raw.githubusercontent.com/edterbak/HeishaMoNR/main/x.json' }, _cur: '26.5.1' });
     ok(out[2] && /unexpected version format/.test(out[2].payload), 'non-X.Y.Z refused');
@@ -215,6 +234,13 @@ section('T6 fm.wp001a repo-scan (filename regex incl. real root file)');
     const c2 = makeCtx(); c2.stores.default.WPU = { currentVersion: 'unknown' };
     const out2 = c2.run('fm.wp001a', { statusCode: 200, payload: html });
     ok(out2[2] && /unknown/.test(out2[2].payload) && out2[1].payload === '26.5.1', 'unknown cur -> honest scan message');
+  // v0.3.1 one-tap through the repo-scan fallback (fm.wp0019 forwards the phase)
+  const c3 = makeCtx(); c3.stores.default.WPU = { currentVersion: '26.4.1' };
+  const out3 = c3.run('fm.wp001a', { statusCode: 200, payload: html, _phase: 'apply', _base: 'http://127.0.0.1:1880' });
+  ok(out3[3] && out3[3]._phase === 'apply' && out3[3].url.startsWith('https://raw.githubusercontent.com/edterbak/HeishaMoNR/main/flows%20(26.5.1%20stable).json') && /\?cb=\d+$/.test(out3[3].url), 'apply + repo-scan -> download on out4 (one tap through the fallback)', out3[3] && out3[3].url);
+  const c4 = makeCtx(); c4.stores.default.WPU = { currentVersion: '26.4.1' };
+  const out4 = c4.run('fm.wp001a', { statusCode: 200, payload: html, _phase: 'check' });
+  ok(out4[3] === null, 'check + repo-scan never downloads');
 }
 
 // ---------------- T10: download integrity ----------------
@@ -584,6 +610,10 @@ section('P1 port hygiene: renames complete, no old-repo or old-endpoint leaks');
     ok(wp.every(n => n.id.startsWith('fm.wp')), 'the id scheme keeps the fm.* self-update gate happy (one-press install from v0.2.2)');
     const envUser = allFuncs.includes('FM_ADMIN_USER') && allFuncs.includes('FM_ADMIN_PASS') && allFuncs.includes('FM_ADMIN_BASE');
     ok(envUser, 'FM_ADMIN_* env convention used');
+    const n19 = tab.find(n => n.id === 'fm.wp0019'), n1a = tab.find(n => n.id === 'fm.wp001a');
+    ok(n19.outputs === 5 && JSON.stringify(n19.wires[4]) === '["fm.wp0018"]', 'fm.wp0019 out5 is wired to the download node (one-tap apply)');
+    ok(n1a.outputs === 4 && JSON.stringify(n1a.wires[3]) === '["fm.wp0018"]', 'fm.wp001a out4 is wired to the download node (one-tap repo-scan)');
+    ok(!allFuncs.includes('older than one hour') && !allFuncs.includes('Arm it first'), 'no freshness-gate / check-first vocabulary left in the cluster');
 }
 
 console.log('\nTOTAL: ' + pass + ' passed, ' + fail + ' failed');
