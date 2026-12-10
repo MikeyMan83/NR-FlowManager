@@ -1,0 +1,267 @@
+[
+  {
+    "id": "fm.tab.0001",
+    "type": "tab",
+    "label": "Flow manager",
+    "disabled": false,
+    "info": "NR-FlowManager (github.com/MikeyMan83/NR-FlowManager) - Flow manager, v0.1.0. Check-only flow manager for this Node-RED instance: one [Check all flows] button checks every flow in the registry (flows.json in the repo) against its remote version.json and the live flows (read-only GET /flows, the v0.6.5 header lesson: Accept application/json + Node-RED-API-Version v2). Phase 1 never installs, updates or removes anything. The installed version of each flow is read via its registry marker (tab-info / tab-field / inject-payload). This tab node's info field carries the manager's own version for future self-update (phase 2).",
+    "env": []
+  },
+  {
+    "id": "fm.page",
+    "type": "ui_tab",
+    "name": "Flow manager",
+    "icon": "fa-cloud-download",
+    "order": 15,
+    "disabled": false,
+    "hidden": false
+  },
+  {
+    "id": "fm.grp.flows",
+    "type": "ui_group",
+    "name": "Flows",
+    "tab": "fm.page",
+    "order": 1,
+    "width": 12
+  },
+  {
+    "id": "fm.btn.check",
+    "type": "ui_button",
+    "z": "fm.tab.0001",
+    "name": "Check all flows",
+    "x": 60,
+    "y": 80,
+    "wires": [
+      [
+        "fm.brain"
+      ]
+    ],
+    "group": "fm.grp.flows",
+    "order": 1,
+    "width": 6,
+    "height": 1,
+    "label": "Check all flows",
+    "tooltip": "Checks every flow in the registry (flows.json in NR-FlowManager): fetches each repo's version.json and reads the installed version from the live flows via a read-only GET /flows. Never updates anything (phase 1 is check-only).",
+    "payload": "check",
+    "payloadType": "str",
+    "topic": "fm"
+  },
+  {
+    "id": "fm.brain",
+    "type": "function",
+    "z": "fm.tab.0001",
+    "name": "FM brain (check state machine)",
+    "x": 380,
+    "y": 80,
+    "wires": [
+      [
+        "fm.http"
+      ],
+      [
+        "fm.ui.somfy"
+      ],
+      [
+        "fm.ui.climate"
+      ],
+      [
+        "fm.ui.bridge"
+      ],
+      [
+        "fm.ui.wptab"
+      ],
+      [
+        "fm.ui.status",
+        "fm.toast"
+      ]
+    ],
+    "func": "// NR-FlowManager - fm.brain - check-only brain (v0.1.0)\n// One button checks every flow in the registry (flows.json in this repo):\n// it fetches each flow's version.json from GitHub (the remote version) and\n// reads each installed version from the live flows via ONE read-only GET\n// /flows, then reports one status line per flow plus a summary. It never\n// POSTs to /flows and never deploys: phase 1 is strictly check-only.\n// Pattern after somfyupd.brain.\nconst REPO = 'MikeyMan83/NR-FlowManager';\nconst API = 'https://api.github.com/repos/';\nconst APIH = { 'Accept': 'application/vnd.github+json', 'Cache-Control': 'no-cache', 'User-Agent': 'NR-FlowManager' };\nconst MAX_LINES = 4; // phase 1 ships exactly four per-flow status texts\nconst adminBase = env.get('FM_ADMIN_BASE') || 'http://127.0.0.1:1880';\nconst adminUser = env.get('FM_ADMIN_USER') || '';\nconst adminPass = env.get('FM_ADMIN_PASS') || '';\n\nconst st = context.get('st') || {};\nconst save = () => context.set('st', st);\nconst out = (a, b, c, d, e, f) => [a, b, c, d, e, f];\n\nfunction fail(t) {\n    st.check = null; save();\n    const status = 'Check failed: ' + t;\n    context.set('FM_lastCheck', { status: status, at: new Date().toISOString() }, 'file');\n    return out(null, null, null, null, null, { payload: status });\n}\nfunction body(p, what) {\n    let o; try { o = JSON.parse(p); } catch (e) { throw new Error(what + ' is not valid JSON'); }\n    return o;\n}\nfunction envelope(p, what) { // GitHub contents API: {content: base64, encoding}\n    let o = body(p, what);\n    if (o && !o.version && typeof o.content === 'string') {\n        try { o = JSON.parse(Buffer.from(o.content.replace(/\\s+/g, ''), 'base64').toString('utf8')); }\n        catch (e) { throw new Error(what + ' decode failed'); }\n    }\n    return o;\n}\nfunction semverNewer(a, b) {\n    const pa = String(a).split('.').map(Number), pb = String(b).split('.').map(Number);\n    for (let i = 0; i < 3; i++) { const d = (pa[i] || 0) - (pb[i] || 0); if (d) return d > 0; }\n    return false;\n}\nfunction extract(marker, flows) {\n    const n = flows.find(f => f && f.id === marker.id);\n    if (!n) return null;\n    if (marker.kind === 'tab-info') {\n        const m = String(n.info || '').match(/v(\\d+\\.\\d+\\.\\d+)/);\n        return m ? m[1] : null;\n    }\n    if (marker.kind === 'tab-field') {\n        const v = n[marker.field || 'version'];\n        return v == null ? null : String(v);\n    }\n    if (marker.kind === 'inject-payload') {\n        const p = (n.props || []).find(x => x && x.p === 'payload');\n        return p && p.v != null ? String(p.v) : null;\n    }\n    return null;\n}\nfunction line(res) {\n    if (res.err) return 'check failed (' + res.err + ')';\n    if (!res.remote) return 'check failed (no remote version)';\n    if (!res.installed) return res.remote + ' · not found in live flows';\n    if (semverNewer(res.remote, res.installed)) return res.remote + ' · UPDATE AVAILABLE';\n    if (res.remote === res.installed) return res.remote + ' · up to date';\n    return res.installed + ' (newer than ' + res.remote + ')';\n}\n\n// network-level errors arrive via fm.catch (msg.error, no statusCode)\nif (msg.error && msg.statusCode === undefined) {\n    return fail('network error (' + ((st.check && st.check.phase) || 'start') + '): ' + (msg.error.message || msg.error));\n}\n\n// ---- [Check all flows] button ----\nif (msg.payload === 'check') {\n    st.check = { phase: 'registry', idx: 0, results: [] };\n    save();\n    return out(\n        { method: 'GET', url: API + REPO + '/contents/flows.json', payload: '', headers: APIH },\n        null, null, null, null, { payload: 'Fetching the flow registry...' }\n    );\n}\n\nconst c = st.check;\nif (!c) return fail('no check in progress (press [Check all flows])');\n\n// ---- phase: registry (flows.json in this repo) ----\nif (c.phase === 'registry') {\n    if (msg.statusCode !== 200) return fail('registry HTTP ' + msg.statusCode);\n    let reg;\n    try { reg = envelope(msg.payload, 'flows.json'); } catch (e) { return fail(e.message); }\n    if (!reg || !Array.isArray(reg.flows) || !reg.flows.length) return fail('registry has no flows');\n    for (const f of reg.flows) {\n        if (!f || !f.name || !f.repo || !f.marker || !f.marker.kind || !f.marker.id) {\n            return fail('registry entry missing name/repo/marker');\n        }\n    }\n    c.registry = reg.flows; c.phase = 'ver'; c.idx = 0; save();\n    return out(\n        { method: 'GET', url: API + c.registry[0].repo + '/contents/version.json', payload: '', headers: APIH },\n        null, null, null, null, { payload: 'Checking ' + c.registry[0].name + ' (1/' + c.registry.length + ')...' }\n    );\n}\n\n// ---- phase: per-flow remote version.json ----\nif (c.phase === 'ver') {\n    const i = c.idx, flow = c.registry[i];\n    const res = { remote: null, installed: null, err: null };\n    if (msg.statusCode !== 200) res.err = 'HTTP ' + msg.statusCode;\n    else {\n        try {\n            const v = envelope(msg.payload, 'version.json');\n            if (v && v.version) res.remote = String(v.version);\n            else res.err = 'no version field';\n        } catch (e) { res.err = e.message; }\n    }\n    c.results[i] = res; c.idx = i + 1; save();\n    if (c.idx < c.registry.length) {\n        const nf = c.registry[c.idx];\n        return out(\n            { method: 'GET', url: API + nf.repo + '/contents/version.json', payload: '', headers: APIH },\n            null, null, null, null, { payload: 'Checking ' + nf.name + ' (' + (c.idx + 1) + '/' + c.registry.length + ')...' }\n        );\n    }\n    // all remote versions in: read the live flows (read-only GET, the only admin call)\n    c.phase = 'flows'; save();\n    const h = { 'Accept': 'application/json', 'Node-RED-API-Version': 'v2' };\n    if (c.token) h['Authorization'] = 'Bearer ' + c.token;\n    return out(\n        { method: 'GET', url: adminBase + '/flows', payload: '', headers: h },\n        null, null, null, null, { payload: 'Reading the live flows (read-only)...' }\n    );\n}\n\n// ---- phase: admin login (only reached when the instance enforces adminAuth) ----\nif (c.phase === 'token') {\n    if (msg.statusCode !== 200) return fail('admin login HTTP ' + msg.statusCode);\n    let t;\n    try { t = body(msg.payload, 'token response'); } catch (e) { return fail(e.message); }\n    if (!t.access_token) return fail('no access_token in admin login response');\n    c.token = t.access_token; c.phase = 'flows'; save();\n    return out(\n        { method: 'GET', url: adminBase + '/flows', payload: '', headers: { 'Accept': 'application/json', 'Node-RED-API-Version': 'v2', 'Authorization': 'Bearer ' + c.token } },\n        null, null, null, null, { payload: 'Reading the live flows (read-only)...' }\n    );\n}\n\n// ---- phase: live flows -> report ----\nif (c.phase === 'flows') {\n    if (msg.statusCode === 401) {\n        if (!adminUser || !adminPass) {\n            return fail('admin login required but no credentials (set FM_ADMIN_USER / FM_ADMIN_PASS)');\n        }\n        c.phase = 'token'; save();\n        return out(\n            { method: 'POST', url: adminBase + '/auth/token', payload: JSON.stringify({ client_id: 'node-red-admin', grant_type: 'password', username: adminUser, password: adminPass }), headers: { 'Content-Type': 'application/json' } },\n            null, null, null, null, { payload: 'Authenticating with the Admin API...' }\n        );\n    }\n    if (msg.statusCode !== 200) return fail('GET /flows HTTP ' + msg.statusCode);\n    let live;\n    try {\n        const o = body(msg.payload, 'live flows');\n        live = Array.isArray(o) ? o : (Array.isArray(o.flows) ? o.flows : null);\n    } catch (e) { return fail(e.message); }\n    if (!live) return fail('live flows not an array');\n    for (let i = 0; i < c.registry.length; i++) {\n        c.results[i].installed = extract(c.registry[i].marker, live);\n    }\n    const lines = [], unshown = [];\n    for (let i = 0; i < c.registry.length; i++) {\n        const t = line(c.results[i]);\n        if (i < MAX_LINES) lines[i] = t; else unshown.push(c.registry[i].name + ': ' + t);\n    }\n    let updates = 0, failed = 0;\n    for (const r of c.results) {\n        if (r.err) failed++;\n        else if (r.remote && r.installed && semverNewer(r.remote, r.installed)) updates++;\n    }\n    let status = 'Checked ' + c.registry.length + ' flow(s): ' + updates + ' update(s) available';\n    if (failed) status += ', ' + failed + ' check(s) failed';\n    if (unshown.length) status += '; not shown: ' + unshown.join('; ');\n    status += '.';\n    context.set('FM_lastCheck', { lines: lines.slice(), status: status, at: new Date().toISOString() }, 'file');\n    st.check = null; save();\n    return out(\n        null,\n        lines[0] !== undefined ? { payload: lines[0] } : null,\n        lines[1] !== undefined ? { payload: lines[1] } : null,\n        lines[2] !== undefined ? { payload: lines[2] } : null,\n        lines[3] !== undefined ? { payload: lines[3] } : null,\n        { payload: status }\n    );\n}\nreturn fail('unexpected phase: ' + c.phase);\n",
+    "outputs": 6,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": []
+  },
+  {
+    "id": "fm.http",
+    "type": "http request",
+    "z": "fm.tab.0001",
+    "name": "HTTP (registry / version.json / Admin GET)",
+    "x": 700,
+    "y": 80,
+    "wires": [
+      [
+        "fm.brain"
+      ]
+    ],
+    "method": "use",
+    "ret": "obj",
+    "url": "",
+    "persist": false,
+    "timeout": 60
+  },
+  {
+    "id": "fm.catch",
+    "type": "catch",
+    "z": "fm.tab.0001",
+    "name": "Catch: HTTP errors",
+    "x": 700,
+    "y": 160,
+    "wires": [
+      [
+        "fm.brain"
+      ]
+    ],
+    "scope": [
+      "fm.http"
+    ],
+    "uncaught": false
+  },
+  {
+    "id": "fm.boot",
+    "type": "inject",
+    "z": "fm.tab.0001",
+    "name": "Boot: restore last check",
+    "x": 60,
+    "y": 240,
+    "wires": [
+      [
+        "fm.verfn"
+      ]
+    ],
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "5",
+    "topic": "",
+    "payload": "boot",
+    "payloadType": "str"
+  },
+  {
+    "id": "fm.verfn",
+    "type": "function",
+    "z": "fm.tab.0001",
+    "name": "FM boot restore (file store)",
+    "x": 380,
+    "y": 240,
+    "wires": [
+      [
+        "fm.ui.somfy"
+      ],
+      [
+        "fm.ui.climate"
+      ],
+      [
+        "fm.ui.bridge"
+      ],
+      [
+        "fm.ui.wptab"
+      ],
+      [
+        "fm.ui.status"
+      ]
+    ],
+    "func": "// NR-FlowManager - fm.verfn - boot restore of the last check report.\n// A Node-RED restart wipes the dashboard widgets; the last report survives\n// in the file store (FM_lastCheck) and is re-published here. Pattern after\n// somfyupd.verfn and the WP tab boot restore.\nconst last = context.get('FM_lastCheck', 'file') || null;\nconst noLine = 'No check run yet.';\nif (!last) {\n    return [{ payload: noLine }, { payload: noLine }, { payload: noLine }, { payload: noLine }, { payload: noLine }];\n}\nconst L = Array.isArray(last.lines) ? last.lines : [];\nconst g = (i) => (L[i] !== undefined && L[i] !== null) ? { payload: L[i] } : { payload: 'No data.' };\nreturn [g(0), g(1), g(2), g(3), { payload: last.status || noLine }];\n",
+    "outputs": 5,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": []
+  },
+  {
+    "id": "fm.ui.somfy",
+    "type": "ui_text",
+    "z": "fm.tab.0001",
+    "name": "Somfy update status",
+    "x": 1020,
+    "y": 80,
+    "wires": [],
+    "group": "fm.grp.flows",
+    "order": 2,
+    "width": 12,
+    "height": 1,
+    "label": "Somfy update",
+    "format": "{{msg.payload}}",
+    "layout": "col-left"
+  },
+  {
+    "id": "fm.ui.climate",
+    "type": "ui_text",
+    "z": "fm.tab.0001",
+    "name": "Climate update status",
+    "x": 1020,
+    "y": 160,
+    "wires": [],
+    "group": "fm.grp.flows",
+    "order": 3,
+    "width": 12,
+    "height": 1,
+    "label": "Climate update",
+    "format": "{{msg.payload}}",
+    "layout": "col-left"
+  },
+  {
+    "id": "fm.ui.bridge",
+    "type": "ui_text",
+    "z": "fm.tab.0001",
+    "name": "HA bridge status",
+    "x": 1020,
+    "y": 240,
+    "wires": [],
+    "group": "fm.grp.flows",
+    "order": 4,
+    "width": 12,
+    "height": 1,
+    "label": "HA bridge",
+    "format": "{{msg.payload}}",
+    "layout": "col-left"
+  },
+  {
+    "id": "fm.ui.wptab",
+    "type": "ui_text",
+    "z": "fm.tab.0001",
+    "name": "WP update tab status",
+    "x": 1020,
+    "y": 320,
+    "wires": [],
+    "group": "fm.grp.flows",
+    "order": 5,
+    "width": 12,
+    "height": 1,
+    "label": "WP update tab",
+    "format": "{{msg.payload}}",
+    "layout": "col-left"
+  },
+  {
+    "id": "fm.ui.status",
+    "type": "ui_text",
+    "z": "fm.tab.0001",
+    "name": "Manager status",
+    "x": 1020,
+    "y": 400,
+    "wires": [],
+    "group": "fm.grp.flows",
+    "order": 6,
+    "width": 12,
+    "height": 2,
+    "label": "Status",
+    "format": "{{msg.payload}}",
+    "layout": "col-left"
+  },
+  {
+    "id": "fm.toast",
+    "type": "ui_toast",
+    "z": "fm.tab.0001",
+    "name": "Toast",
+    "x": 700,
+    "y": 480,
+    "wires": [],
+    "position": "toast top-right",
+    "displayTime": "5",
+    "outputs": 0
+  }
+]

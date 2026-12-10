@@ -1,0 +1,38 @@
+{
+  "comment": "NR-FlowManager registry (v0.1.0, check-only). Entries = the flows this manager watches. 'marker' tells the check how to read the INSTALLED version from the live flows (read-only GET /flows): tab-info = first v(x.y.z) in the tab node's info field; tab-field = a literal field on the named tab node; inject-payload = the v of the node's props payload entry (the boot version marker trick). Order matters: it must match the order of the status texts on the Flow manager tab (phase 1 ships exactly 4).",
+  "flows": [
+    {
+      "name": "Somfy update",
+      "repo": "MikeyMan83/NR-Somfy",
+      "marker": {
+        "kind": "tab-info",
+        "id": "743a62898f598be4"
+      }
+    },
+    {
+      "name": "Climate update",
+      "repo": "MikeyMan83/NR-Climate",
+      "marker": {
+        "kind": "inject-payload",
+        "id": "clu0002"
+      }
+    },
+    {
+      "name": "HA bridge",
+      "repo": "MikeyMan83/HeishamonNR-ha-bridge",
+      "marker": {
+        "kind": "tab-info",
+        "id": "habridge.tab.0001"
+      }
+    },
+    {
+      "name": "WP update tab",
+      "repo": "MikeyMan83/HeishamonNR-update-tab",
+      "marker": {
+        "kind": "tab-field",
+        "id": "wpu-tab-0001",
+        "field": "version"
+      }
+    }
+  ]
+}
