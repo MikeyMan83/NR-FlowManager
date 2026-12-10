@@ -167,7 +167,7 @@ REG.flows.forEach((f, i) => {
 check(JSON.stringify(REG.flows[0].marker) === JSON.stringify({ kind: 'tab-info', id: '743a62898f598be4' }), 'somfy marker');
 check(JSON.stringify(REG.flows[1].marker) === JSON.stringify({ kind: 'inject-payload', id: 'clu0002' }), 'climate marker');
 check(JSON.stringify(REG.flows[2].marker) === JSON.stringify({ kind: 'tab-info', id: 'habridge.tab.0001' }), 'bridge marker');
-check(JSON.stringify(REG.flows[3].marker) === JSON.stringify({ kind: 'changelog-node' }), 'HeishaMoNR marker (changelog-node, scans live flows by name)');
+check(JSON.stringify(REG.flows[3].marker) === JSON.stringify({ kind: 'changelog-node', id: 'line-changelog' }), 'HeishaMoNR marker (changelog-node scans live flows by name; the id is a dummy required by fm <= 0.2.2 registry validation and ignored by this kind)');
 check(JSON.stringify(REG.flows[4].marker) === JSON.stringify({ kind: 'tab-info', id: 'fm.tab.0001' }), 'manager marker (self, tab-info on fm.tab.0001)');
 ['tab-info', 'tab-field', 'inject-payload', 'field-version', 'changelog-node'].forEach(k => check(bf.includes("'" + k + "'"), 'brain implements marker kind ' + k));
 check(bf.includes('marker.fallback'), 'brain implements the marker fallback chain');
