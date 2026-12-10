@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// NR-FlowManager check simulation - v0.2.1
+// NR-FlowManager check simulation - v0.2.2
 // End-to-end walks against a mocked HTTP layer:
 //  A-E: the full [Check all flows] run (registry -> 5x version.json ->
 //      read-only GET /flows -> report), the adminAuth path, the catch path,
@@ -33,7 +33,7 @@ const live = { flows: [
     { id: '743a62898f598be4', type: 'tab', info: 'NR-Somfy - Somfy Tahoma APIs tab, v0.7.19. Self-update.' },
     { id: 'clu0002', type: 'inject', props: [{ p: 'payload', v: '0.6.10' }] },
     { id: 'habridge.tab.0001', type: 'tab', info: 'HA Bridge v1.5.2 (see version.json / CHANGELOG.md)' },
-    { id: 'fm.tab.0001', type: 'tab', info: 'NR-FlowManager - Flow manager, v0.2.1.' }
+    { id: 'fm.tab.0001', type: 'tab', info: 'NR-FlowManager - Flow manager, v0.2.2.' }
 ], rev: 7 };
 
 // A scripted run: press `payload`, then answer each issued request via `handlers`
@@ -62,7 +62,7 @@ function run(ctx, envVars, handlers, payload) {
 
 // ---------- scenario A: happy path, no adminAuth ----------
 let ctx = mkCtx();
-const remotes = { 'NR-Somfy': '0.7.19', 'NR-Climate': '0.6.11', 'HeishamonNR-ha-bridge': '1.5.2', 'HeishamonNR-update-tab': '4.12.15', 'NR-FlowManager': '0.2.1' };
+const remotes = { 'NR-Somfy': '0.7.19', 'NR-Climate': '0.6.11', 'HeishamonNR-ha-bridge': '1.5.2', 'HeishamonNR-update-tab': '4.12.15', 'NR-FlowManager': '0.2.2' };
 const handlers = {};
 handlers['NR-FlowManager/contents/flows.json'] = { code: 200, payload: JSON.parse(gh(REG)) };
 Object.keys(remotes).forEach(repo => handlers[repo + '/contents/version.json'] = { code: 200, payload: JSON.parse(gh({ version: remotes[repo] })) });
@@ -80,11 +80,11 @@ check(r[1].payload === '0.7.19 · up to date', 'A: somfy line');
 check(r[2].payload === '0.6.11 · UPDATE AVAILABLE', 'A: climate line');
 check(r[3].payload === '1.5.2 · up to date', 'A: bridge line');
 check(r[4].payload === '4.12.15 · not found in live flows', 'A: wp tab line');
-check(r[5].payload === '0.2.1 · up to date', 'A: manager line (own marker)');
+check(r[5].payload === '0.2.2 · up to date', 'A: manager line (own marker)');
 check(r[6].payload.startsWith('Checked 5 flow(s): 1 update(s) available'), 'A: summary');
 check(/ · checked \d{1,2}-\d{1,2} \d{2}:\d{2}\.$/.test(r[6].payload), 'A: status ends with the checked-stamp');
-check(ctx._file.FM_lastCheck.status.startsWith('Checked 5 flow(s): 1 update(s) available'), 'A: persisted');
-check(ctx._file.FM_lastCheck.lines[1] === '0.6.11 · UPDATE AVAILABLE', 'A: persisted lines');
+check(ctx._mem.FM_lastCheck.status.startsWith('Checked 5 flow(s): 1 update(s) available'), 'A: persisted');
+check(ctx._mem.FM_lastCheck.lines[1] === '0.6.11 · UPDATE AVAILABLE', 'A: persisted lines');
 check(ctx._mem.st.check === null, 'A: state cleared');
 
 // ---------- scenario B: adminAuth (401 -> token -> Bearer retry) ----------
@@ -108,7 +108,7 @@ const handlersC = Object.assign({}, handlers, { '/flows': 'ERR' });
 const c = run(ctx, {}, handlersC);
 check(c.log.length === 7, 'C: 7 calls before the failure');
 check(c.r[6].payload.startsWith('Check failed: network error (flows)'), 'C: fail mentions phase');
-check(ctx._file.FM_lastCheck.status.startsWith('Check failed: network error'), 'C: failure persisted');
+check(ctx._mem.FM_lastCheck.status.startsWith('Check failed: network error'), 'C: failure persisted');
 check(ctx._mem.st.check === null, 'C: state cleared after fail');
 
 // ---------- scenario D: one repo's version.json 500 -> line reports it, run continues ----------
@@ -133,7 +133,7 @@ check(e.r[6].payload.startsWith('Checked 5 flow(s): 2 update(s) available'), 'E:
 
 // ---------- scenario F: [Update manager] self-update end-to-end ----------
 ctx = mkCtx();
-// an OLD manager (v0.1.2) is live; the repo offers v0.2.1 (the real TAB file)
+// an OLD manager (v0.1.2) is live; the repo offers v0.2.2 (the real TAB file)
 const liveF = { flows: [
     { id: '743a62898f598be4', type: 'tab', info: 'NR-Somfy, v0.7.19' },
     { id: 'clu0002', type: 'inject', props: [{ p: 'payload', v: '0.6.14' }] },
@@ -144,7 +144,7 @@ const liveF = { flows: [
 const paletteTypes = Array.from(new Set(TAB.map(n => n.type)));
 const handlersF = {
     '/flows': { code: 200, payload: liveF },
-    'NR-FlowManager/contents/version.json': { code: 200, payload: JSON.parse(gh({ version: '0.2.1' })) },
+    'NR-FlowManager/contents/version.json': { code: 200, payload: JSON.parse(gh({ version: '0.2.2' })) },
     'NR-FlowManager/contents/flow-manager-tab.json': { code: 200, payload: JSON.parse(gh(TAB)) },
     '/nodes': { code: 200, payload: [{ types: paletteTypes }] }
 };
@@ -161,24 +161,24 @@ const fBody = JSON.parse(f.log[4].payload);
 check(fBody.rev === 21, 'F: POST carries the live rev');
 check(fBody.flows.filter(n => /^fm\./.test(String(n.id))).length === TAB.length, 'F: merged contains exactly the new fm.* set');
 check(fBody.flows.filter(n => !/^fm\./.test(String(n.id))).length === 2, 'F: non-fm live nodes preserved');
-check(ctx._file.FM_selfSnapshot && ctx._file.FM_selfSnapshot.version === '0.1.2' && ctx._file.FM_selfSnapshot.flows.length === 3, 'F: pre-deploy snapshot of the old fm nodes');
-check(ctx._file.FM_selfPending === null, 'F: pending marker cleared after the 200 response');
-check(f.r[5].payload === '0.2.1 · deployed', 'F: fm line deployed');
-check(f.r[6].payload.includes('updated to v0.2.1'), 'F: status confirms v0.2.1');
+check(ctx._mem.FM_selfSnapshot && ctx._mem.FM_selfSnapshot.version === '0.1.2' && ctx._mem.FM_selfSnapshot.flows.length === 3, 'F: pre-deploy snapshot of the old fm nodes');
+check(ctx._mem.FM_selfPending === null, 'F: pending marker cleared after the 200 response');
+check(f.r[5].payload === '0.2.2 · deployed', 'F: fm line deployed');
+check(f.r[6].payload.includes('updated to v0.2.2'), 'F: status confirms v0.2.2');
 
 // ---------- scenario G: self-update with no newer version ----------
 ctx = mkCtx();
 const handlersG = {
     '/flows': { code: 200, payload: { flows: live.flows, rev: 7 } },
-    'NR-FlowManager/contents/version.json': { code: 200, payload: JSON.parse(gh({ version: '0.2.1' })) }
+    'NR-FlowManager/contents/version.json': { code: 200, payload: JSON.parse(gh({ version: '0.2.2' })) }
 };
 const g = run(ctx, {}, handlersG, 'selfupdate');
 check(g.log.length === 2, 'G: 2 calls only (flows + version.json), got ' + g.log.length);
 check(!g.log.some(c => c.method === 'POST'), 'G: no POST when up to date');
-check(g.r[5].payload === '0.2.1 · up to date', 'G: fm line up to date');
-check(g.r[6].payload === 'Flow manager v0.2.1 is up to date.', 'G: status up to date');
+check(g.r[5].payload === '0.2.2 · up to date', 'G: fm line up to date');
+check(g.r[6].payload === 'Flow manager v0.2.2 is up to date.', 'G: status up to date');
 check(ctx._mem.st.self === null, 'G: state cleared');
 
 // ---------- report ----------
-console.log('\nNR-FlowManager check simulation v0.2.1: ' + pass + ' pass, ' + failCnt + ' fail');
+console.log('\nNR-FlowManager check simulation v0.2.2: ' + pass + ' pass, ' + failCnt + ' fail');
 if (failCnt) { fails.forEach(f => console.log('  FAIL: ' + f)); process.exit(1); }

@@ -16,7 +16,7 @@ The instance already has four flows that update themselves from GitHub, each wit
 2. Fetches each flow's `version.json` from GitHub (the remote version).
 3. Makes **one read-only `GET /flows`** against the local Node-RED Admin API (loopback by default) and extracts each installed version via its marker.
 4. Reports one line per flow (`<remote> · up to date`, `<remote> · UPDATE AVAILABLE`, `<remote> · not found in live flows`, or the error), plus a summary like `Checked 5 flow(s): 1 update(s) available · checked 10-12 21:14.` (the stamp is local host time)
-5. Persists the last report to the file context (`FM_lastCheck`), so a Node-RED restart restores the dashboard.
+5. Persists the last report in the flow context (`FM_lastCheck`, default store): it survives flow redeploys (so the dashboard restores after a self-update) but not a Node-RED restart.
 
 The check never POSTs to `/flows` and never deploys. Its only POST is `/auth/token`, and only if the instance enforces adminAuth.
 

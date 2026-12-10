@@ -1,4 +1,4 @@
 {
-  "version": "0.2.1",
-  "notes": "The check status line ends with a \"· checked <d-m hh:mm>\" stamp (local host time), so the dashboard shows when the report ran. First live ride for the [Update manager] self-update."
+  "version": "0.2.2",
+  "notes": "Live-found on the first real self-update: all context now uses the default store (the named 'file' store does not exist on this instance and its writes were silently dropped, so the boot restore and the self-update boot verdict never fired); an orphaned phase-'deploy' state no longer blocks [Check all flows]; a stray deploy POST response is ignored silently."
 }

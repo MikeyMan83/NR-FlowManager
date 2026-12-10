@@ -1,3 +1,14 @@
+## [0.2.2] - 2026-12-10
+
+### Fixed (live-found on the first real self-update, v0.2.1's ride)
+
+- **The named 'file' context store does not exist on the live instance**: every `context.set(..., 'file')` was silently dropped, so FM_lastCheck never persisted (the boot restore showed "No check run yet." after the update deploy even though a check had run) and the FM_selfPending boot verdict never fired. All fm context now uses the DEFAULT store: memory flow context SURVIVES flow redeploys on this instance (live-proven by the stuck self-update state), so the report restore and the self-update boot verdict now work across redeploys; a Node-RED restart still clears them (same as the other updaters' state).
+- **An orphaned phase-'deploy' self-update state no longer blocks [Check all flows]**: the deploy POST response is swallowed by the full-deploy restart (expected), but the machine state outlives its node because flow context survives redeploys, so the "Self-update in progress" guard fired forever. A check press now clears an orphaned deploy-phase state and starts the check (any other self phase still yields the wait message).
+- **A stray deploy POST response surfacing in a fresh instance is ignored silently** (method POST + url adminBase /flows + no active machine): fm.verfn already reports the outcome via the pending marker, so the old "Check failed: no check in progress" noise is gone.
+
+### Verified
+
+- Harness 293 -> 298 (orphan deploy state cleared + check starts; stray POST response silent; non-stray responses still fail), check-sim 95/95; all store assertions moved to the default store; the read-only safety checks learn the difference between issuing a POST and detecting one.
 ## [0.2.1] - 2026-12-10
 
 ### Added
