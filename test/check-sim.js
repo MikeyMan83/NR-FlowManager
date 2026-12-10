@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// NR-FlowManager check simulation - v0.1.1
+// NR-FlowManager check simulation - v0.1.2
 // End-to-end walk of the full [Check all flows] run against a mocked HTTP
 // layer: registry -> per-flow version.json -> read-only GET /flows -> report.
 // v0.1.1: all successful responses arrive as PARSED objects, exactly as the
@@ -29,7 +29,7 @@ const live = { flows: [
     { id: '743a62898f598be4', type: 'tab', info: 'NR-Somfy - Somfy Tahoma APIs tab, v0.7.19. Self-update.' },
     { id: 'clu0002', type: 'inject', props: [{ p: 'payload', v: '0.6.10' }] },
     { id: 'habridge.tab.0001', type: 'tab', info: 'HA Bridge v1.5.2 (see version.json / CHANGELOG.md)' },
-    { id: 'fm.tab.0001', type: 'tab', info: 'NR-FlowManager - Flow manager, v0.1.1.' }
+    { id: 'fm.tab.0001', type: 'tab', info: 'NR-FlowManager - Flow manager, v0.1.2.' }
 ], rev: 7 };
 
 // A check run driven by a scripted HTTP responder.
@@ -125,6 +125,19 @@ check(d.log.length === 6, 'D: still 6 calls (failed fetch does not abort)');
 check(d.r[2].payload === 'check failed (HTTP 500)', 'D: climate line reports the failure');
 check(d.r[5].payload === 'Checked 4 flow(s): 0 update(s) available, 1 check(s) failed.', 'D: summary counts the failure');
 
+
+// ---------- scenario E: WP tab version stripped by an editor Deploy, boot inject fallback ----------
+ctx = mkCtx();
+const liveE = { flows: live.flows.concat([
+    { id: 'wpu-tab-0001', type: 'tab', label: 'WP Update' },
+    { id: 'wpu00c2', type: 'inject', payload: 'Running tab version 4.12.14.' }
+]), rev: 11 };
+const handlersE = Object.assign({}, handlers, { '/flows': { code: 200, payload: liveE } });
+const e = runCheck(ctx, {}, handlersE);
+check(e.log.length === 6, 'E: 6 calls');
+check(e.r[4].payload === '4.12.15 · UPDATE AVAILABLE', 'E: fallback reads 4.12.14 from the boot inject payload');
+check(e.r[5].payload === 'Checked 4 flow(s): 2 update(s) available.', 'E: summary counts the WP tab update');
+
 // ---------- report ----------
-console.log('\nNR-FlowManager check simulation v0.1.1: ' + pass + ' pass, ' + failCnt + ' fail');
+console.log('\nNR-FlowManager check simulation v0.1.2: ' + pass + ' pass, ' + failCnt + ' fail');
 if (failCnt) { fails.forEach(f => console.log('  FAIL: ' + f)); process.exit(1); }

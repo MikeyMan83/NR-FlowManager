@@ -1,3 +1,13 @@
+## [0.1.2] - 2026-12-10
+
+### Fixed
+- WP update tab showed "4.12.15 · not found in live flows" although the tab runs fine. Cause (live-found, and already documented in the WP tab repo itself since v4.12.8): a manual editor Deploy strips UNREGISTERED fields from tab nodes, so the live wpu-tab-0001 carries no version field. The WP tab survives via a fallback that regexes the version out of the wpu00c2 boot inject payload ("Running tab version 4.12.14.").
+- The registry marker now mirrors that proven chain: primary tab-field wpu-tab-0001.version, fallback field-version on wpu00c2.payload. New marker kind field-version (a registered plain field whose text contains the version). Markers may now carry a fallback object, used when the primary is absent or empty.
+
+### Verified
+- Harness 171 -> 178 (chain tests: primary wins, editor-Deploy-stripped field falls back, both absent -> not found, empty fallback payload counts as absent).
+- check-sim 45 -> 54 incl. scenario E: exactly Michaels live WP-tab state (stripped version field + boot inject 4.12.14) -> reported as 4.12.15 UPDATE AVAILABLE, truthfully.
+
 ## [0.1.1] - 2026-12-10
 
 ### Fixed

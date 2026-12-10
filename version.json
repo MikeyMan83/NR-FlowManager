@@ -1,4 +1,4 @@
 {
-  "version": "0.1.1",
-  "notes": "Fix: fm.brain body() now accepts already-parsed response objects (http request node ret obj delivered the GitHub envelope as an object; v0.1.0 ran JSON.parse on it and failed with \"is not valid JSON\" on the first registry call). No node wiring or id changes."
+  "version": "0.1.2",
+  "notes": "Fix: WP update tab marker now mirrors the WP tab v4.12.8 fallback. A manual editor Deploy strips unregistered fields (like version) from tab nodes, so the live wpu-tab-0001 had no version field and the check reported \"not found in live flows\". The registry marker now chains tab-field wpu-tab-0001.version with a deploy-proof field-version fallback on the wpu00c2 boot inject payload. New marker kind: field-version."
 }

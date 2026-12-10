@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// NR-FlowManager test harness - v0.1.1
+// NR-FlowManager test harness - v0.1.2
 // Structural checks on flow-manager-tab.json / flows.json / version.json plus
 // logic checks on fm.brain and fm.verfn (evaluated with new Function and
 // mocked env/context). Run: node test/harness.js
@@ -45,7 +45,7 @@ wireIds.forEach(id => check(byId[id] !== undefined, 'wired target exists: ' + id
 const tabNode = TAB.find(n => n.type === 'tab');
 must(tabNode, 'tab node exists');
 check(tabNode.id === 'fm.tab.0001' && tabNode.label === 'Flow manager', 'tab node id/label');
-check(/NR-FlowManager .*v0\.1\.1/.test(tabNode.info), 'tab info carries the v0.1.1 marker');
+check(/NR-FlowManager .*v0\.1\.2/.test(tabNode.info), 'tab info carries the v0.1.2 marker');
 check(tabNode.info.includes('github.com/MikeyMan83/NR-FlowManager'), 'tab info names the repo');
 check(tabNode.info.includes('check-only') || tabNode.info.includes('Check-only'), 'tab info states check-only');
 
@@ -117,7 +117,7 @@ check(!/ghp_|github_pat|Bearer [A-Za-z0-9]{20,}/.test(tabT), 'no embedded tokens
 check(bf.includes("env.get('FM_ADMIN_BASE')") && bf.includes("http://127.0.0.1:1880"), 'admin base defaults to loopback');
 
 // ---------- structural: registry + version ----------
-check(VER.version === '0.1.1', 'version.json is 0.1.1');
+check(VER.version === '0.1.2', 'version.json is 0.1.2');
 check(tabNode.info.includes('v' + VER.version), 'tab info marker matches version.json');
 check(JSON.stringify(JSON.parse(flowsT), null, 2) + '\n' === flowsT, 'flows.json roundtrip');
 check(typeof REG.comment === 'string' && REG.comment.length > 40, 'registry has an explanatory comment');
@@ -131,8 +131,9 @@ REG.flows.forEach((f, i) => {
 check(JSON.stringify(REG.flows[0].marker) === JSON.stringify({ kind: 'tab-info', id: '743a62898f598be4' }), 'somfy marker');
 check(JSON.stringify(REG.flows[1].marker) === JSON.stringify({ kind: 'inject-payload', id: 'clu0002' }), 'climate marker');
 check(JSON.stringify(REG.flows[2].marker) === JSON.stringify({ kind: 'tab-info', id: 'habridge.tab.0001' }), 'bridge marker');
-check(JSON.stringify(REG.flows[3].marker) === JSON.stringify({ kind: 'tab-field', id: 'wpu-tab-0001', field: 'version' }), 'wp tab marker');
-['tab-info', 'tab-field', 'inject-payload'].forEach(k => check(bf.includes("'" + k + "'"), 'brain implements marker kind ' + k));
+check(JSON.stringify(REG.flows[3].marker) === JSON.stringify({ kind: 'tab-field', id: 'wpu-tab-0001', field: 'version', fallback: { kind: 'field-version', id: 'wpu00c2', field: 'payload' } }), 'wp tab marker with deploy-proof fallback');
+['tab-info', 'tab-field', 'inject-payload', 'field-version'].forEach(k => check(bf.includes("'" + k + "'"), 'brain implements marker kind ' + k));
+check(bf.includes('marker.fallback'), 'brain implements the marker fallback chain');
 
 // ---------- logic: fm.brain ----------
 const runBrain = (msg, ctx, envVars) => mkFn(bf)(msg, mkEnv(envVars || {}), ctx, {});
@@ -218,6 +219,44 @@ r = runBrain({ statusCode: 200, payload: { access_token: 'tk-obj' } }, ctx, { FM
 check(r[0].headers['Authorization'] === 'Bearer tk-obj', 'ret obj: parsed token response');
 r = runBrain({ statusCode: 200, payload: { flows: live } }, ctx, { FM_ADMIN_USER: 'a', FM_ADMIN_PASS: 'b' });
 check(r[5].payload === 'Checked 4 flow(s): 1 update(s) available.', 'ret obj: report after parsed-token auth retry');
+
+
+// ---------- logic: WP-tab marker fallback chain (editor Deploy strips tab fields) ----------
+// primary present: wpu-tab-0001.version wins
+ctx = mkCtx();
+runBrain({ payload: 'check' }, ctx, {});
+runBrain({ statusCode: 200, payload: JSON.parse(ghEnv(REG)) }, ctx, {});
+['0.7.19', '0.6.11', '1.5.2', '4.12.15'].forEach(v => runBrain({ statusCode: 200, payload: JSON.parse(ghEnv({ version: v })) }, ctx, {}));
+r = runBrain({ statusCode: 200, payload: { flows: live.concat([
+    { id: 'wpu-tab-0001', type: 'tab', version: '4.12.15' },
+    { id: 'wpu00c2', type: 'inject', payload: 'Running tab version 4.12.14.' }
+]) } }, ctx, {});
+check(r[4].payload === '4.12.15 · up to date', 'chain: primary tab-field wins over fallback');
+// primary stripped by an editor Deploy: fallback reads wpu00c2 payload
+ctx = mkCtx();
+runBrain({ payload: 'check' }, ctx, {});
+runBrain({ statusCode: 200, payload: JSON.parse(ghEnv(REG)) }, ctx, {});
+['0.7.19', '0.6.11', '1.5.2', '4.12.15'].forEach(v => runBrain({ statusCode: 200, payload: JSON.parse(ghEnv({ version: v })) }, ctx, {}));
+r = runBrain({ statusCode: 200, payload: { flows: live.concat([
+    { id: 'wpu-tab-0001', type: 'tab', label: 'WP Update' },
+    { id: 'wpu00c2', type: 'inject', payload: 'Running tab version 4.12.14.' }
+]) } }, ctx, {});
+check(r[4].payload === '4.12.15 · UPDATE AVAILABLE', 'chain: stripped version field -> field-version fallback on boot inject payload');
+check(r[5].payload === 'Checked 4 flow(s): 2 update(s) available.', 'chain: summary counts the fallback-installed update');
+// fallback node also absent -> not found
+ctx = mkCtx();
+runBrain({ payload: 'check' }, ctx, {});
+runBrain({ statusCode: 200, payload: JSON.parse(ghEnv(REG)) }, ctx, {});
+['0.7.19', '0.6.11', '1.5.2', '4.12.15'].forEach(v => runBrain({ statusCode: 200, payload: JSON.parse(ghEnv({ version: v })) }, ctx, {}));
+r = runBrain({ statusCode: 200, payload: { flows: live.concat([{ id: 'wpu-tab-0001', type: 'tab', label: 'WP Update' }]) } }, ctx, {});
+check(r[4].payload === '4.12.15 · not found in live flows', 'chain: no primary, no fallback -> not found in live flows');
+// field-version kind standalone: non-string field -> null
+ctx = mkCtx();
+runBrain({ payload: 'check' }, ctx, {});
+runBrain({ statusCode: 200, payload: JSON.parse(ghEnv(REG)) }, ctx, {});
+['0.7.19', '0.6.11', '1.5.2', '4.12.15'].forEach(v => runBrain({ statusCode: 200, payload: JSON.parse(ghEnv({ version: v })) }, ctx, {}));
+r = runBrain({ statusCode: 200, payload: { flows: live.concat([{ id: 'wpu-tab-0001', type: 'tab', label: 'WP Update' }, { id: 'wpu00c2', type: 'inject', payload: '' }]) } }, ctx, {});
+check(r[4].payload === '4.12.15 · not found in live flows', 'chain: empty fallback payload counts as absent');
 
 // legacy array shape
 ctx = mkCtx();
@@ -339,5 +378,5 @@ r = runVerfn(ctx);
 check(r[0].payload === 'a' && r[1].payload === 'No data.' && r[4].payload.startsWith('Check failed'), 'partial lines -> No data. placeholders');
 
 // ---------- report ----------
-console.log('\nNR-FlowManager harness v0.1.1: ' + pass + ' pass, ' + failCnt + ' fail');
+console.log('\nNR-FlowManager harness v0.1.2: ' + pass + ' pass, ' + failCnt + ' fail');
 if (failCnt) { fails.forEach(f => console.log('  FAIL: ' + f)); process.exit(1); }
