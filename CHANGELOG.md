@@ -1,3 +1,26 @@
+## [0.2.0] - 2026-12-10
+
+### Added
+
+- **Per-flow [Update ...] buttons** on the manager tab, one per watched flow, each wired straight into that flow's own updater with exactly the message its own update button sends (verified from the repo files): Somfy `{payload:'update', topic:'somfyupd'}` -> somfyupd.brain, Climate `{payload:'update', topic:'update'}` -> clu0010, bridge `{payload:'update', topic:'habridge'}` -> habridge.brain, WP tab `{payload:'', topic:'selfupdate'}` -> wpu0010. The manager orchestrates; each updater keeps owning its own gates, freshness rules, rollback and deploy.
+- **The manager watches itself**: 5th registry entry (this repo, `tab-info` marker on fm.tab.0001) and a 5th status line, so [Check all flows] now reports 5 flows incl. the manager. MAX_LINES 4 -> 5.
+- **[Update manager] self-update** (WP-tab [Update tab] pattern, somfyupd.brain deploy contract): read-only GET /flows (fresh rev + live marker), version.json compare, download + validate flow-manager-tab.json (fm.* ids only, unique ids, fm.tab.0001 present, info version matches), palette pre-flight via GET /nodes, pre-deploy snapshot of the old fm.* nodes (FM_selfSnapshot, file store), atomic POST /flows with rev + `Node-RED-Deployment-Type: full`. The in-flight marker FM_selfPending is written BEFORE the POST; a successful full deploy restarts the flows and usually kills the response, so fm.verfn turns the marker into the boot verdict ("0.2.0 · deployed"; Somfy v0.7.15 pattern).
+- Guards: [Check all flows] during a self-update and [Update manager] during a check return a wait message instead of interleaving two state machines on one http node.
+
+### Changed
+
+- fm.brain 6 -> 7 outputs (out5 = the manager line, out6 = status + toast); fm.verfn 5 -> 6 outputs; dashboard layout: [Check all flows] full-width, per-flow rows of [Update] button + status text (width 6 + 6); 15 -> 21 nodes.
+- The check machine stays read-only exactly as in v0.1.x: its only POST is still /auth/token, and it never POSTs to /flows (asserted per line in the harness).
+
+### Verified
+
+- All four update-entry contracts extracted from the flow files in the repos (button payload/topic/wires), not from memory.
+- Harness 178 -> 292 (update-button contracts; self machine: press/401/token-retry/no-rev/no-marker/up-to-date/download/validation refusals/palette pre-flight/merge+rev/pending marker/deploy 200/409/guards/catch; verfn 6 outputs + boot verdict).
+- check-sim 54 -> 94 incl. scenario F: full self-update run against mocked HTTP (5 calls, rev 21 in the POST, merged = non-fm live + 21 new nodes, snapshot + marker) and scenario G: up-to-date short-circuit (2 calls, no POST).
+
+### Delivery
+
+- Delivered live via the Climate carrier (0.6.15, the 4th and final smuggle round); from this version on the manager self-updates from this repo and the Climate revert (0.6.16) drops the fm kit for good.
 ## [0.1.2] - 2026-12-10
 
 ### Fixed

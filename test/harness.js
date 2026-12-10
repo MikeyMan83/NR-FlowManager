@@ -1,8 +1,10 @@
 #!/usr/bin/env node
-// NR-FlowManager test harness - v0.1.2
+// NR-FlowManager test harness - v0.2.0
 // Structural checks on flow-manager-tab.json / flows.json / version.json plus
 // logic checks on fm.brain and fm.verfn (evaluated with new Function and
-// mocked env/context). Run: node test/harness.js
+// mocked env/context). The check machine must stay read-only (GET /flows only,
+// POST just /auth/token); the self-update machine may POST /flows with rev.
+// Run: node test/harness.js
 'use strict';
 const fs = require('fs');
 let pass = 0, failCnt = 0; const fails = [];
@@ -33,21 +35,21 @@ const ghEnv = o => JSON.stringify({ name: 'x', content: b64(o), encoding: 'base6
 const GH = 'https://api.github.com/repos/MikeyMan83/';
 const regURL = GH + 'NR-FlowManager/contents/flows.json';
 const verURL = r => GH + r + '/contents/version.json';
+const FOREIGN = ['somfyupd.brain', 'clu0010', 'habridge.brain', 'wpu0010'];
 
 // ---------- structural: tab ----------
 check(JSON.stringify(TAB, null, 2) + '\n' === tabT, 'flow-manager-tab.json is 2-space roundtrip');
-check(Array.isArray(TAB) && TAB.length === 15, 'tab has 15 nodes, found ' + TAB.length);
-check(new Set(TAB.map(n => n.id)).size === 15, 'all 15 ids unique');
+check(Array.isArray(TAB) && TAB.length === 21, 'tab has 21 nodes, found ' + TAB.length);
+check(new Set(TAB.map(n => n.id)).size === 21, 'all 21 ids unique');
 const wireIds = new Set();
 TAB.forEach(n => (n.wires || []).forEach(w => w.forEach(x => wireIds.add(x))));
-wireIds.forEach(id => check(byId[id] !== undefined, 'wired target exists: ' + id));
+wireIds.forEach(id => check(byId[id] !== undefined || FOREIGN.includes(id), 'wired target exists: ' + id));
 
 const tabNode = TAB.find(n => n.type === 'tab');
 must(tabNode, 'tab node exists');
 check(tabNode.id === 'fm.tab.0001' && tabNode.label === 'Flow manager', 'tab node id/label');
-check(/NR-FlowManager .*v0\.1\.2/.test(tabNode.info), 'tab info carries the v0.1.2 marker');
+check(/NR-FlowManager .*v0\.2\.0/.test(tabNode.info), 'tab info carries the v0.2.0 marker');
 check(tabNode.info.includes('github.com/MikeyMan83/NR-FlowManager'), 'tab info names the repo');
-check(tabNode.info.includes('check-only') || tabNode.info.includes('Check-only'), 'tab info states check-only');
 
 const page = N('fm.page');
 check(page.type === 'ui_tab' && page.name === 'Flow manager', 'fm.page is ui_tab Flow manager');
@@ -65,28 +67,46 @@ TAB.filter(n => n.z === 'fm.tab.0001').forEach(n => {
 // ---------- structural: widgets ----------
 const btn = N('fm.btn.check');
 check(btn.type === 'ui_button' && btn.label === 'Check all flows', 'button label');
-check(btn.group === 'fm.grp.flows' && btn.order === 1 && btn.width === 6 && btn.height === 1, 'button group/order/size');
+check(btn.group === 'fm.grp.flows' && btn.order === 1 && btn.width === 12 && btn.height === 1, 'button group/order/size');
 check(btn.payload === 'check' && btn.payloadType === 'str' && btn.topic === 'fm', 'button payload contract');
 check((btn.tooltip || '').length > 60, 'button tooltip explains the check');
 check(JSON.stringify(btn.wires) === JSON.stringify([['fm.brain']]), 'button wires -> fm.brain');
 
-const textIds = ['fm.ui.somfy', 'fm.ui.climate', 'fm.ui.bridge', 'fm.ui.wptab'];
-const textLabels = ['Somfy update', 'Climate update', 'HA bridge', 'WP update tab'];
+const textIds = ['fm.ui.somfy', 'fm.ui.climate', 'fm.ui.bridge', 'fm.ui.wptab', 'fm.ui.fm'];
+const textLabels = ['Somfy update', 'Climate update', 'HA bridge', 'WP update tab', 'Flow manager'];
+const textOrders = [3, 5, 7, 9, 11];
 textIds.forEach((id, i) => {
     const t = N(id);
     check(t.type === 'ui_text' && t.label === textLabels[i], id + ' ui_text label ' + textLabels[i]);
-    check(t.group === 'fm.grp.flows' && t.order === 2 + i && t.width === 12 && t.height === 1, id + ' group/order/width/height');
+    check(t.group === 'fm.grp.flows' && t.order === textOrders[i] && t.width === 6 && t.height === 1, id + ' group/order/width/height');
     check(t.format === '{{msg.payload}}' && t.layout === 'col-left', id + ' format/layout');
 });
 const st = N('fm.ui.status');
-check(st.type === 'ui_text' && st.label === 'Status' && st.order === 6 && st.width === 12 && st.height === 2, 'status text shape');
+check(st.type === 'ui_text' && st.label === 'Status' && st.order === 12 && st.width === 12 && st.height === 2, 'status text shape');
+
+// ---------- structural: per-flow update buttons (verified updater contracts) ----------
+const updContracts = [
+    ['fm.btn.upd.somfy', 'Update Somfy', 'update', 'somfyupd', ['somfyupd.brain']],
+    ['fm.btn.upd.climate', 'Update Climate', 'update', 'update', ['clu0010']],
+    ['fm.btn.upd.bridge', 'Update bridge', 'update', 'habridge', ['habridge.brain']],
+    ['fm.btn.upd.wptab', 'Update WP tab', '', 'selfupdate', ['wpu0010']],
+    ['fm.btn.updfm', 'Update manager', 'selfupdate', 'fm', ['fm.brain']]
+];
+updContracts.forEach(([id, label, payload, topic, wires], i) => {
+    const b = N(id);
+    check(b.type === 'ui_button' && b.label === label, id + ' label ' + label);
+    check(b.group === 'fm.grp.flows' && b.width === 6 && b.height === 1 && b.order === 2 + 2 * i, id + ' group/order/size');
+    check(b.payload === payload && b.payloadType === 'str' && b.topic === topic, id + ' mirrors its updater button message (' + payload + '/' + topic + ')');
+    check(JSON.stringify(b.wires) === JSON.stringify([wires]), id + ' wires -> ' + wires[0]);
+    check((b.tooltip || '').length > 40, id + ' tooltip explains what it runs');
+});
 
 // ---------- structural: wiring ----------
 const brain = N('fm.brain');
-check(brain.type === 'function' && brain.outputs === 6, 'brain 6 outputs');
+check(brain.type === 'function' && brain.outputs === 7, 'brain 7 outputs');
 check(JSON.stringify(brain.wires[0]) === JSON.stringify(['fm.http']), 'brain out0 -> fm.http');
-for (let i = 0; i < 4; i++) check(JSON.stringify(brain.wires[1 + i]) === JSON.stringify([textIds[i]]), 'brain out' + (1 + i) + ' -> ' + textIds[i]);
-check(JSON.stringify(brain.wires[5]) === JSON.stringify(['fm.ui.status', 'fm.toast']), 'brain out5 -> status + toast (dual-wire)');
+for (let i = 0; i < 5; i++) check(JSON.stringify(brain.wires[1 + i]) === JSON.stringify([textIds[i]]), 'brain out' + (1 + i) + ' -> ' + textIds[i]);
+check(JSON.stringify(brain.wires[6]) === JSON.stringify(['fm.ui.status', 'fm.toast']), 'brain out6 -> status + toast (dual-wire)');
 const http = N('fm.http');
 check(http.type === 'http request' && http.method === 'use' && http.ret === 'obj' && http.timeout === 60, 'http node use/obj/60');
 check(JSON.stringify(http.wires) === JSON.stringify([['fm.brain']]), 'http -> brain (updater loop)');
@@ -99,30 +119,39 @@ const boot = N('fm.boot');
 check(boot.type === 'inject' && boot.once === true && JSON.stringify(boot.props) === JSON.stringify([{ p: 'payload' }]), 'boot inject once');
 check(JSON.stringify(boot.wires) === JSON.stringify([['fm.verfn']]), 'boot -> verfn');
 const verfn = N('fm.verfn');
-check(verfn.type === 'function' && verfn.outputs === 5, 'verfn 5 outputs');
-for (let i = 0; i < 4; i++) check(JSON.stringify(verfn.wires[i]) === JSON.stringify([textIds[i]]), 'verfn out' + i + ' -> ' + textIds[i]);
-check(JSON.stringify(verfn.wires[4]) === JSON.stringify(['fm.ui.status']), 'verfn out4 -> status');
-check(!toast.wires.some(w => verfn.wires.some(v => v.includes('fm.toast'))) && !JSON.stringify(verfn.wires).includes('fm.toast'), 'boot restore does NOT toast');
+check(verfn.type === 'function' && verfn.outputs === 6, 'verfn 6 outputs');
+for (let i = 0; i < 5; i++) check(JSON.stringify(verfn.wires[i]) === JSON.stringify([textIds[i]]), 'verfn out' + i + ' -> ' + textIds[i]);
+check(JSON.stringify(verfn.wires[5]) === JSON.stringify(['fm.ui.status']), 'verfn out5 -> status');
+check(!JSON.stringify(verfn.wires).includes('fm.toast'), 'boot restore does NOT toast');
 
-// ---------- structural: safety (read-only) ----------
+// ---------- structural: safety (check machine read-only; self-update scoped) ----------
 const bf = brain.func;
-check((bf.match(/method:\s*'POST'/g) || []).length === 1, 'exactly one POST in brain (admin token only)');
-bf.split('\n').forEach((ln, i) => {
-    if (ln.includes("adminBase + '/flows'")) check(ln.includes("method: 'GET'"), 'every /flows call is a GET (line ' + (i + 1) + ')');
+const iSelf = bf.indexOf('// self-update machine');
+const iCheck = bf.indexOf('// check machine');
+must(iSelf > 0 && iCheck > iSelf, 'brain has self + check machine sections');
+const selfSec = bf.slice(iSelf, iCheck), checkSec = bf.slice(iCheck);
+checkSec.split('\n').forEach((ln, i) => {
+    if (ln.includes("adminBase + '/flows'")) check(ln.includes("method: 'GET'"), 'check machine: every /flows call is a GET (line ' + (i + 1) + ')');
 });
-check(bf.includes("adminBase + '/auth/token'"), 'POST only targets /auth/token');
-check(!bf.includes('POST /flows') && !bf.match(/method:\s*'POST'[^}]*\/flows/), 'never POSTs to /flows');
-check(bf.includes("'Node-RED-API-Version': 'v2'") && bf.includes("'Accept': 'application/json'"), 'admin GET uses the v2 API headers');
+check(checkSec.split('\n').every(ln => !(ln.includes("adminBase + '/flows'") && ln.includes("'POST'"))), 'check machine never POSTs to /flows');
+check(checkSec.includes("adminBase + '/auth/token'"), 'check machine POST only targets /auth/token');
+selfSec.split('\n').forEach((ln, i, arr) => {
+    if (ln.includes("adminBase + '/flows'") && ln.includes("'POST'")) check(arr.slice(Math.max(0, i - 3), i).some(x => x.includes('Node-RED-Deployment-Type')), 'self machine: POST /flows line follows the full deploy header');
+});
+check(selfSec.includes("'Node-RED-Deployment-Type': 'full'"), 'self machine deploys with Node-RED-Deployment-Type full');
+check(selfSec.includes('rev: sf.rev'), 'self machine POST body carries the rev');
 check(!/ghp_|github_pat|Bearer [A-Za-z0-9]{20,}/.test(tabT), 'no embedded tokens in the tab');
-check(bf.includes("env.get('FM_ADMIN_BASE')") && bf.includes("http://127.0.0.1:1880"), 'admin base defaults to loopback');
+check(bf.includes("env.get('FM_ADMIN_BASE')") && bf.includes('http://127.0.0.1:1880'), 'admin base defaults to loopback');
+check(bf.includes('FM_selfSnapshot'), 'brain writes a pre-deploy snapshot');
+check(bf.includes('FM_selfPending'), 'brain writes the in-flight marker before the POST');
 
 // ---------- structural: registry + version ----------
-check(VER.version === '0.1.2', 'version.json is 0.1.2');
+check(VER.version === '0.2.0', 'version.json is 0.2.0');
 check(tabNode.info.includes('v' + VER.version), 'tab info marker matches version.json');
 check(JSON.stringify(JSON.parse(flowsT), null, 2) + '\n' === flowsT, 'flows.json roundtrip');
 check(typeof REG.comment === 'string' && REG.comment.length > 40, 'registry has an explanatory comment');
-check(Array.isArray(REG.flows) && REG.flows.length === 4, 'registry has exactly 4 flows');
-const expectRepos = ['MikeyMan83/NR-Somfy', 'MikeyMan83/NR-Climate', 'MikeyMan83/HeishamonNR-ha-bridge', 'MikeyMan83/HeishamonNR-update-tab'];
+check(Array.isArray(REG.flows) && REG.flows.length === 5, 'registry has exactly 5 flows');
+const expectRepos = ['MikeyMan83/NR-Somfy', 'MikeyMan83/NR-Climate', 'MikeyMan83/HeishamonNR-ha-bridge', 'MikeyMan83/HeishamonNR-update-tab', 'MikeyMan83/NR-FlowManager'];
 REG.flows.forEach((f, i) => {
     check(f.repo === expectRepos[i], 'registry[' + i + '] repo pinned: ' + f.repo);
     check(f.name === textLabels[i], 'registry[' + i + '] name matches ui_text order: ' + f.name);
@@ -132,13 +161,17 @@ check(JSON.stringify(REG.flows[0].marker) === JSON.stringify({ kind: 'tab-info',
 check(JSON.stringify(REG.flows[1].marker) === JSON.stringify({ kind: 'inject-payload', id: 'clu0002' }), 'climate marker');
 check(JSON.stringify(REG.flows[2].marker) === JSON.stringify({ kind: 'tab-info', id: 'habridge.tab.0001' }), 'bridge marker');
 check(JSON.stringify(REG.flows[3].marker) === JSON.stringify({ kind: 'tab-field', id: 'wpu-tab-0001', field: 'version', fallback: { kind: 'field-version', id: 'wpu00c2', field: 'payload' } }), 'wp tab marker with deploy-proof fallback');
+check(JSON.stringify(REG.flows[4].marker) === JSON.stringify({ kind: 'tab-info', id: 'fm.tab.0001' }), 'manager marker (self, tab-info on fm.tab.0001)');
 ['tab-info', 'tab-field', 'inject-payload', 'field-version'].forEach(k => check(bf.includes("'" + k + "'"), 'brain implements marker kind ' + k));
 check(bf.includes('marker.fallback'), 'brain implements the marker fallback chain');
+check(bf.includes('MAX_LINES = 5'), 'MAX_LINES is 5 (5 status lines)');
 
-// ---------- logic: fm.brain ----------
+// ---------- logic: fm.brain - check machine ----------
 const runBrain = (msg, ctx, envVars) => mkFn(bf)(msg, mkEnv(envVars || {}), ctx, {});
 const req = (m) => m && m.method === 'GET' && m.url ? m : null;
-const isFail = (r) => r[5] && typeof r[5].payload === 'string' && r[5].payload.startsWith('Check failed:');
+const isFail = (r) => r[6] && typeof r[6].payload === 'string' && r[6].payload.startsWith('Check failed:');
+const isSelfFail = (r) => r[5] && typeof r[5].payload === 'string' && r[5].payload.startsWith('update failed (');
+const VERS = ['0.7.19', '0.6.11', '1.5.2', '4.12.15', '0.2.0'];
 
 // press the button
 let ctx = mkCtx();
@@ -146,16 +179,15 @@ let r = runBrain({ payload: 'check' }, ctx, {});
 check(req(r[0]) && r[0].url === regURL, 'press -> GET registry');
 check(r[0].headers['Accept'] === 'application/vnd.github+json', 'GitHub Accept header');
 check(r[0].headers['User-Agent'] === 'NR-FlowManager', 'GitHub User-Agent header');
-check(r[5].payload === 'Fetching the flow registry...', 'press status message');
-check(r[1] === null && r[2] === null && r[3] === null && r[4] === null, 'press leaves flow lines untouched');
-
+check(r[6].payload === 'Fetching the flow registry...', 'press status message');
+check(r[1] === null && r[2] === null && r[3] === null && r[4] === null && r[5] === null, 'press leaves flow lines untouched');
 
 // registry failures (a fail clears the state, so re-press before each)
 const retryReg = (pl, code) => { runBrain({ payload: 'check' }, ctx, {}); return runBrain({ statusCode: code, payload: pl }, ctx, {}); };
-r = retryReg('', 404); check(isFail(r) && r[5].payload.includes('registry HTTP 404'), 'registry 404 -> fail');
-r = retryReg('not json', 200); check(isFail(r) && r[5].payload.includes('not valid JSON'), 'registry invalid JSON -> fail');
-r = retryReg(ghEnv({ nope: 1 }), 200); check(isFail(r) && r[5].payload.includes('no flows'), 'registry without flows -> fail');
-r = retryReg(ghEnv({ flows: [{ name: 'x' }] }), 200); check(isFail(r) && r[5].payload.includes('missing name/repo/marker'), 'registry entry missing marker -> fail');
+r = retryReg('', 404); check(isFail(r) && r[6].payload.includes('registry HTTP 404'), 'registry 404 -> fail');
+r = retryReg('not json', 200); check(isFail(r) && r[6].payload.includes('not valid JSON'), 'registry invalid JSON -> fail');
+r = retryReg(ghEnv({ nope: 1 }), 200); check(isFail(r) && r[6].payload.includes('no flows'), 'registry without flows -> fail');
+r = retryReg(ghEnv({ flows: [{ name: 'x' }] }), 200); check(isFail(r) && r[6].payload.includes('missing name/repo/marker'), 'registry entry missing marker -> fail');
 check(ctx._file.FM_lastCheck && ctx._file.FM_lastCheck.status.startsWith('Check failed:'), 'fail persisted to file store');
 
 // good registry -> first version.json
@@ -163,33 +195,37 @@ ctx = mkCtx();
 runBrain({ payload: 'check' }, ctx, {});
 r = runBrain({ statusCode: 200, payload: ghEnv(REG) }, ctx, {});
 check(req(r[0]) && r[0].url === verURL('NR-Somfy'), 'registry ok -> GET somfy version.json');
-check(r[5].payload === 'Checking Somfy update (1/4)...', 'per-flow status message');
+check(r[6].payload === 'Checking Somfy update (1/5)...', 'per-flow status message');
 
 // per-flow versions, then GET /flows
-r = runBrain({ statusCode: 200, payload: ghEnv({ version: '0.7.19' }) }, ctx, {});
-check(req(r[0]) && r[0].url === verURL('NR-Climate') && r[5].payload === 'Checking Climate update (2/4)...', 'ver 1 ok -> next flow');
-r = runBrain({ statusCode: 200, payload: ghEnv({ version: '0.6.11' }) }, ctx, {});
-r = runBrain({ statusCode: 200, payload: ghEnv({ version: '1.5.2' }) }, ctx, {});
+r = runBrain({ statusCode: 200, payload: ghEnv({ version: VERS[0] }) }, ctx, {});
+check(req(r[0]) && r[0].url === verURL('NR-Climate') && r[6].payload === 'Checking Climate update (2/5)...', 'ver 1 ok -> next flow');
+r = runBrain({ statusCode: 200, payload: ghEnv({ version: VERS[1] }) }, ctx, {});
+r = runBrain({ statusCode: 200, payload: ghEnv({ version: VERS[2] }) }, ctx, {});
 check(ctx._mem.st.check.results[1].remote === '0.6.11', 'climate remote recorded');
-r = runBrain({ statusCode: 200, payload: ghEnv({ version: '4.12.15' }) }, ctx, {});
+r = runBrain({ statusCode: 200, payload: ghEnv({ version: VERS[3] }) }, ctx, {});
+check(req(r[0]) && r[0].url === verURL('NR-FlowManager'), '4th flow -> manager version.json');
+r = runBrain({ statusCode: 200, payload: ghEnv({ version: VERS[4] }) }, ctx, {});
 check(req(r[0]) && r[0].url === 'http://127.0.0.1:1880/flows', 'after last version -> GET /flows (loopback default)');
 check(r[0].headers['Accept'] === 'application/json', '/flows Accept header');
 check(r[0].headers['Node-RED-API-Version'] === 'v2', '/flows Node-RED-API-Version v2 header');
 
-// live flows fixtures: somfy up-to-date, climate UPDATE, bridge up-to-date, wp tab absent
+// live flows fixtures: somfy up-to-date, climate UPDATE, bridge up-to-date, wp tab absent, fm present
 const live = [
     { id: '743a62898f598be4', type: 'tab', info: 'NR-Somfy - Somfy Tahoma APIs tab, v0.7.19. Self-update.' },
     { id: 'clu0002', type: 'inject', props: [{ p: 'payload', v: '0.6.10' }] },
     { id: 'habridge.tab.0001', type: 'tab', info: 'HA Bridge v1.5.2 (see version.json / CHANGELOG.md)' },
-    { id: '4158a6db1a01f479', type: 'tab', info: 'climate' }
+    { id: '4158a6db1a01f479', type: 'tab', info: 'climate' },
+    { id: 'fm.tab.0001', type: 'tab', info: 'NR-FlowManager - Flow manager, v0.2.0.' }
 ];
 r = runBrain({ statusCode: 200, payload: JSON.stringify({ flows: live, rev: 42 }) }, ctx, {});
 check(r[1].payload === '0.7.19 · up to date', 'somfy line: up to date');
 check(r[2].payload === '0.6.11 · UPDATE AVAILABLE', 'climate line: UPDATE AVAILABLE');
 check(r[3].payload === '1.5.2 · up to date', 'bridge line: up to date');
 check(r[4].payload === '4.12.15 · not found in live flows', 'wp tab line: not found in live flows');
-check(r[5].payload === 'Checked 4 flow(s): 1 update(s) available.', 'status summary (v2 envelope shape)');
-check(ctx._file.FM_lastCheck && ctx._file.FM_lastCheck.lines.length === 4, 'report persisted to file store');
+check(r[5].payload === '0.2.0 · up to date', 'manager line: up to date (reads its own tab marker)');
+check(r[6].payload === 'Checked 5 flow(s): 1 update(s) available.', 'status summary (v2 envelope shape)');
+check(ctx._file.FM_lastCheck && ctx._file.FM_lastCheck.lines.length === 5, 'report persisted to file store');
 check(ctx._mem.st.check === null, 'check state cleared after report');
 check(!r[0], 'no further HTTP request after report');
 
@@ -198,35 +234,32 @@ ctx = mkCtx();
 runBrain({ payload: 'check' }, ctx, {});
 r = runBrain({ statusCode: 200, payload: JSON.parse(ghEnv(REG)) }, ctx, {});
 check(req(r[0]) && r[0].url === verURL('NR-Somfy'), 'ret obj: registry arrives as a parsed object');
-r = runBrain({ statusCode: 200, payload: JSON.parse(ghEnv({ version: '0.7.19' })) }, ctx, {});
-check(ctx._mem.st.check.results[0].remote === '0.7.19', 'ret obj: version.json envelope arrives parsed');
-['0.6.11', '1.5.2', '4.12.15'].forEach(v => runBrain({ statusCode: 200, payload: JSON.parse(ghEnv({ version: v })) }, ctx, {}));
+VERS.forEach(v => runBrain({ statusCode: 200, payload: JSON.parse(ghEnv({ version: v })) }, ctx, {}));
 r = runBrain({ statusCode: 200, payload: { flows: live, rev: 9 } }, ctx, {});
-check(r[1].payload === '0.7.19 · up to date' && r[2].payload === '0.6.11 · UPDATE AVAILABLE' && r[4].payload === '4.12.15 · not found in live flows', 'ret obj: /flows arrives as the parsed v2 object');
-check(r[5].payload === 'Checked 4 flow(s): 1 update(s) available.', 'ret obj: full report from parsed payloads');
+check(r[1].payload === '0.7.19 · up to date' && r[2].payload === '0.6.11 · UPDATE AVAILABLE' && r[4].payload === '4.12.15 · not found in live flows' && r[5].payload === '0.2.0 · up to date', 'ret obj: /flows arrives as the parsed v2 object');
+check(r[6].payload === 'Checked 5 flow(s): 1 update(s) available.', 'ret obj: full report from parsed payloads');
 ctx = mkCtx();
 runBrain({ payload: 'check' }, ctx, {});
 runBrain({ statusCode: 200, payload: JSON.parse(ghEnv(REG)) }, ctx, {});
-['0.7.19', '0.6.11', '1.5.2', '4.12.15'].forEach(v => runBrain({ statusCode: 200, payload: JSON.parse(ghEnv({ version: v })) }, ctx, {}));
+VERS.forEach(v => runBrain({ statusCode: 200, payload: JSON.parse(ghEnv({ version: v })) }, ctx, {}));
 r = runBrain({ statusCode: 200, payload: live }, ctx, {});
-check(r[5].payload === 'Checked 4 flow(s): 1 update(s) available.', 'ret obj: legacy /flows arrives as a parsed array');
+check(r[6].payload === 'Checked 5 flow(s): 1 update(s) available.', 'ret obj: legacy /flows arrives as a parsed array');
 ctx = mkCtx();
 runBrain({ payload: 'check' }, ctx, { FM_ADMIN_USER: 'a', FM_ADMIN_PASS: 'b' });
 runBrain({ statusCode: 200, payload: JSON.parse(ghEnv(REG)) }, ctx, { FM_ADMIN_USER: 'a', FM_ADMIN_PASS: 'b' });
-['0.7.19', '0.6.11', '1.5.2', '4.12.15'].forEach(v => runBrain({ statusCode: 200, payload: JSON.parse(ghEnv({ version: v })) }, ctx, { FM_ADMIN_USER: 'a', FM_ADMIN_PASS: 'b' }));
+VERS.forEach(v => runBrain({ statusCode: 200, payload: JSON.parse(ghEnv({ version: v })) }, ctx, { FM_ADMIN_USER: 'a', FM_ADMIN_PASS: 'b' }));
 r = runBrain({ statusCode: 401 }, ctx, { FM_ADMIN_USER: 'a', FM_ADMIN_PASS: 'b' });
 r = runBrain({ statusCode: 200, payload: { access_token: 'tk-obj' } }, ctx, { FM_ADMIN_USER: 'a', FM_ADMIN_PASS: 'b' });
 check(r[0].headers['Authorization'] === 'Bearer tk-obj', 'ret obj: parsed token response');
 r = runBrain({ statusCode: 200, payload: { flows: live } }, ctx, { FM_ADMIN_USER: 'a', FM_ADMIN_PASS: 'b' });
-check(r[5].payload === 'Checked 4 flow(s): 1 update(s) available.', 'ret obj: report after parsed-token auth retry');
-
+check(r[6].payload === 'Checked 5 flow(s): 1 update(s) available.', 'ret obj: report after parsed-token auth retry');
 
 // ---------- logic: WP-tab marker fallback chain (editor Deploy strips tab fields) ----------
 // primary present: wpu-tab-0001.version wins
 ctx = mkCtx();
 runBrain({ payload: 'check' }, ctx, {});
 runBrain({ statusCode: 200, payload: JSON.parse(ghEnv(REG)) }, ctx, {});
-['0.7.19', '0.6.11', '1.5.2', '4.12.15'].forEach(v => runBrain({ statusCode: 200, payload: JSON.parse(ghEnv({ version: v })) }, ctx, {}));
+VERS.forEach(v => runBrain({ statusCode: 200, payload: JSON.parse(ghEnv({ version: v })) }, ctx, {}));
 r = runBrain({ statusCode: 200, payload: { flows: live.concat([
     { id: 'wpu-tab-0001', type: 'tab', version: '4.12.15' },
     { id: 'wpu00c2', type: 'inject', payload: 'Running tab version 4.12.14.' }
@@ -236,38 +269,38 @@ check(r[4].payload === '4.12.15 · up to date', 'chain: primary tab-field wins o
 ctx = mkCtx();
 runBrain({ payload: 'check' }, ctx, {});
 runBrain({ statusCode: 200, payload: JSON.parse(ghEnv(REG)) }, ctx, {});
-['0.7.19', '0.6.11', '1.5.2', '4.12.15'].forEach(v => runBrain({ statusCode: 200, payload: JSON.parse(ghEnv({ version: v })) }, ctx, {}));
+VERS.forEach(v => runBrain({ statusCode: 200, payload: JSON.parse(ghEnv({ version: v })) }, ctx, {}));
 r = runBrain({ statusCode: 200, payload: { flows: live.concat([
     { id: 'wpu-tab-0001', type: 'tab', label: 'WP Update' },
     { id: 'wpu00c2', type: 'inject', payload: 'Running tab version 4.12.14.' }
 ]) } }, ctx, {});
 check(r[4].payload === '4.12.15 · UPDATE AVAILABLE', 'chain: stripped version field -> field-version fallback on boot inject payload');
-check(r[5].payload === 'Checked 4 flow(s): 2 update(s) available.', 'chain: summary counts the fallback-installed update');
+check(r[6].payload === 'Checked 5 flow(s): 2 update(s) available.', 'chain: summary counts the fallback-installed update');
 // fallback node also absent -> not found
 ctx = mkCtx();
 runBrain({ payload: 'check' }, ctx, {});
 runBrain({ statusCode: 200, payload: JSON.parse(ghEnv(REG)) }, ctx, {});
-['0.7.19', '0.6.11', '1.5.2', '4.12.15'].forEach(v => runBrain({ statusCode: 200, payload: JSON.parse(ghEnv({ version: v })) }, ctx, {}));
+VERS.forEach(v => runBrain({ statusCode: 200, payload: JSON.parse(ghEnv({ version: v })) }, ctx, {}));
 r = runBrain({ statusCode: 200, payload: { flows: live.concat([{ id: 'wpu-tab-0001', type: 'tab', label: 'WP Update' }]) } }, ctx, {});
 check(r[4].payload === '4.12.15 · not found in live flows', 'chain: no primary, no fallback -> not found in live flows');
-// field-version kind standalone: non-string field -> null
+// field-version kind standalone: empty string -> null
 ctx = mkCtx();
 runBrain({ payload: 'check' }, ctx, {});
 runBrain({ statusCode: 200, payload: JSON.parse(ghEnv(REG)) }, ctx, {});
-['0.7.19', '0.6.11', '1.5.2', '4.12.15'].forEach(v => runBrain({ statusCode: 200, payload: JSON.parse(ghEnv({ version: v })) }, ctx, {}));
+VERS.forEach(v => runBrain({ statusCode: 200, payload: JSON.parse(ghEnv({ version: v })) }, ctx, {}));
 r = runBrain({ statusCode: 200, payload: { flows: live.concat([{ id: 'wpu-tab-0001', type: 'tab', label: 'WP Update' }, { id: 'wpu00c2', type: 'inject', payload: '' }]) } }, ctx, {});
 check(r[4].payload === '4.12.15 · not found in live flows', 'chain: empty fallback payload counts as absent');
 
-// legacy array shape
+// legacy array shape + one failed flow
 ctx = mkCtx();
 runBrain({ payload: 'check' }, ctx, {});
 runBrain({ statusCode: 200, payload: ghEnv(REG) }, ctx, {});
-['0.7.19', '0.6.11', '1.5.2', '4.12.15'].forEach((v, i) => {
+VERS.forEach((v, i) => {
     r = runBrain(i === 1 ? { statusCode: 503 } : { statusCode: 200, payload: ghEnv({ version: v }) }, ctx, {});
 });
 r = runBrain({ statusCode: 200, payload: JSON.stringify(live) }, ctx, {});
 check(r[2].payload === 'check failed (HTTP 503)', 'failed flow line reports the error');
-check(r[5].payload === 'Checked 4 flow(s): 0 update(s) available, 1 check(s) failed.', 'summary counts failures');
+check(r[6].payload === 'Checked 5 flow(s): 0 update(s) available, 1 check(s) failed.', 'summary counts failures');
 
 // installed ahead of remote
 ctx = mkCtx();
@@ -277,29 +310,32 @@ runBrain({ statusCode: 200, payload: ghEnv({ version: '0.7.19' }) }, ctx, {});
 runBrain({ statusCode: 200, payload: ghEnv({ version: '0.6.12' }) }, ctx, {});
 runBrain({ statusCode: 200, payload: ghEnv({ version: '1.5.2' }) }, ctx, {});
 runBrain({ statusCode: 200, payload: ghEnv({ version: '4.12.15' }) }, ctx, {});
+runBrain({ statusCode: 200, payload: ghEnv({ version: '0.2.0' }) }, ctx, {});
 r = runBrain({ statusCode: 200, payload: JSON.stringify({ flows: [
     { id: '743a62898f598be4', type: 'tab', info: 'v0.7.20 local' },
     { id: 'clu0002', type: 'inject', props: [{ p: 'payload', v: '0.6.12' }] },
     { id: 'habridge.tab.0001', type: 'tab', info: 'HA Bridge v1.5.2 (see version.json)' },
-    { id: 'wpu-tab-0001', type: 'tab', version: '4.12.14' }
+    { id: 'wpu-tab-0001', type: 'tab', version: '4.12.14' },
+    { id: 'fm.tab.0001', type: 'tab', info: 'Flow manager, v0.3.0 local' }
 ] }) }, ctx, {});
 check(r[1].payload === '0.7.20 (newer than 0.7.19)', 'installed ahead of remote reported');
 check(r[3].payload === '1.5.2 · up to date', 'tab-info marker on bridge');
 check(r[4].payload === '4.12.15 · UPDATE AVAILABLE', 'tab-field marker: 4.12.15 remote vs 4.12.14 live');
+check(r[5].payload === '0.3.0 (newer than 0.2.0)', 'manager line: installed ahead of remote');
 
 // adminAuth path: 401 without creds
 ctx = mkCtx();
 runBrain({ payload: 'check' }, ctx, {});
 runBrain({ statusCode: 200, payload: ghEnv(REG) }, ctx, {});
-['0.7.19', '0.6.11', '1.5.2', '4.12.15'].forEach(v => runBrain({ statusCode: 200, payload: ghEnv({ version: v }) }, ctx, {}));
+VERS.forEach(v => runBrain({ statusCode: 200, payload: ghEnv({ version: v }) }, ctx, {}));
 r = runBrain({ statusCode: 401 }, ctx, {});
-check(isFail(r) && r[5].payload.includes('FM_ADMIN_USER'), '401 without creds -> fail mentions FM_ADMIN_USER');
+check(isFail(r) && r[6].payload.includes('FM_ADMIN_USER'), '401 without creds -> fail mentions FM_ADMIN_USER');
 
 // adminAuth path: 401 with creds -> token -> retry
 ctx = mkCtx();
 runBrain({ payload: 'check' }, ctx, {});
 runBrain({ statusCode: 200, payload: ghEnv(REG) }, ctx, {});
-['0.7.19', '0.6.11', '1.5.2', '4.12.15'].forEach(v => runBrain({ statusCode: 200, payload: ghEnv({ version: v }) }, ctx, {}));
+VERS.forEach(v => runBrain({ statusCode: 200, payload: ghEnv({ version: v }) }, ctx, {}));
 r = runBrain({ statusCode: 401 }, ctx, { FM_ADMIN_USER: 'admin', FM_ADMIN_PASS: 'secret' });
 check(r[0].method === 'POST' && r[0].url === 'http://127.0.0.1:1880/auth/token', '401 with creds -> POST /auth/token');
 check(JSON.parse(r[0].payload).username === 'admin' && JSON.parse(r[0].payload).grant_type === 'password', 'token request body');
@@ -308,75 +344,253 @@ r = runBrain({ statusCode: 200, payload: JSON.stringify({ access_token: 'tk123' 
 check(req(r[0]) && r[0].url === 'http://127.0.0.1:1880/flows', 'token ok -> retry GET /flows');
 check(r[0].headers['Authorization'] === 'Bearer tk123', 'Bearer retry header');
 r = runBrain({ statusCode: 200, payload: JSON.stringify({ flows: live }) }, ctx, {});
-check(r[5].payload === 'Checked 4 flow(s): 1 update(s) available.', 'report after auth retry');
+check(r[6].payload === 'Checked 5 flow(s): 1 update(s) available.', 'report after auth retry');
 // token endpoint fails -> fail
 ctx = mkCtx();
 runBrain({ payload: 'check' }, ctx, { FM_ADMIN_USER: 'a', FM_ADMIN_PASS: 'b' });
 runBrain({ statusCode: 200, payload: ghEnv(REG) }, ctx, { FM_ADMIN_USER: 'a', FM_ADMIN_PASS: 'b' });
-['0.7.19', '0.6.11', '1.5.2', '4.12.15'].forEach(v => runBrain({ statusCode: 200, payload: ghEnv({ version: v }) }, ctx, { FM_ADMIN_USER: 'a', FM_ADMIN_PASS: 'b' }));
+VERS.forEach(v => runBrain({ statusCode: 200, payload: ghEnv({ version: v }) }, ctx, { FM_ADMIN_USER: 'a', FM_ADMIN_PASS: 'b' }));
 r = runBrain({ statusCode: 401 }, ctx, { FM_ADMIN_USER: 'a', FM_ADMIN_PASS: 'b' });
 r = runBrain({ statusCode: 500, payload: 'x' }, ctx, { FM_ADMIN_USER: 'a', FM_ADMIN_PASS: 'b' });
-check(isFail(r) && r[5].payload.includes('admin login HTTP 500'), 'token 500 -> fail');
+check(isFail(r) && r[6].payload.includes('admin login HTTP 500'), 'token 500 -> fail');
 ctx = mkCtx();
 runBrain({ payload: 'check' }, ctx, { FM_ADMIN_USER: 'a', FM_ADMIN_PASS: 'b' });
 runBrain({ statusCode: 200, payload: ghEnv(REG) }, ctx, { FM_ADMIN_USER: 'a', FM_ADMIN_PASS: 'b' });
-['0.7.19', '0.6.11', '1.5.2', '4.12.15'].forEach(v => runBrain({ statusCode: 200, payload: ghEnv({ version: v }) }, ctx, { FM_ADMIN_USER: 'a', FM_ADMIN_PASS: 'b' }));
+VERS.forEach(v => runBrain({ statusCode: 200, payload: ghEnv({ version: v }) }, ctx, { FM_ADMIN_USER: 'a', FM_ADMIN_PASS: 'b' }));
 r = runBrain({ statusCode: 401 }, ctx, { FM_ADMIN_USER: 'a', FM_ADMIN_PASS: 'b' });
 r = runBrain({ statusCode: 200, payload: JSON.stringify({ nope: 1 }) }, ctx, { FM_ADMIN_USER: 'a', FM_ADMIN_PASS: 'b' });
-check(isFail(r) && r[5].payload.includes('access_token'), 'token response without access_token -> fail');
+check(isFail(r) && r[6].payload.includes('access_token'), 'token response without access_token -> fail');
 
 // non-array live flows
 ctx = mkCtx();
 runBrain({ payload: 'check' }, ctx, {});
 runBrain({ statusCode: 200, payload: ghEnv(REG) }, ctx, {});
-['0.7.19', '0.6.11', '1.5.2', '4.12.15'].forEach(v => runBrain({ statusCode: 200, payload: ghEnv({ version: v }) }, ctx, {}));
+VERS.forEach(v => runBrain({ statusCode: 200, payload: ghEnv({ version: v }) }, ctx, {}));
 r = runBrain({ statusCode: 200, payload: '{"flows": {}}' }, ctx, {});
-check(isFail(r) && r[5].payload.includes('not an array'), 'non-array flows -> fail');
+check(isFail(r) && r[6].payload.includes('not an array'), 'non-array flows -> fail');
 
 // network error via catch
 ctx = mkCtx();
 runBrain({ payload: 'check' }, ctx, {});
 r = runBrain({ error: { message: 'ECONNREFUSED' } }, ctx, {});
-check(isFail(r) && r[5].payload.includes('network error (registry)'), 'catch error -> fail with phase');
+check(isFail(r) && r[6].payload.includes('network error (registry)'), 'catch error -> fail with phase');
 
 // unexpected message with no check state
 ctx = mkCtx();
 r = runBrain({ statusCode: 200, payload: ghEnv(REG) }, ctx, {});
-check(isFail(r) && r[5].payload.includes('no check in progress'), 'response without check state -> fail');
+check(isFail(r) && r[6].payload.includes('no check in progress'), 'response without check state -> fail');
 
-// 5th registry entry -> unshown
+// 6th registry entry -> unshown
 ctx = mkCtx();
-const reg5 = { flows: REG.flows.concat([{ name: 'Flow manager', repo: 'MikeyMan83/NR-FlowManager', marker: { kind: 'tab-info', id: 'fm.tab.0001' } }]) };
+const reg6 = { flows: REG.flows.concat([{ name: 'Extra flow', repo: 'MikeyMan83/NR-Climate', marker: { kind: 'tab-info', id: 'xx' } }]) };
 runBrain({ payload: 'check' }, ctx, {});
-runBrain({ statusCode: 200, payload: ghEnv(reg5) }, ctx, {});
-['0.7.19', '0.6.11', '1.5.2', '4.12.15', '0.1.0'].forEach(v => runBrain({ statusCode: 200, payload: ghEnv({ version: v }) }, ctx, {}));
-r = runBrain({ statusCode: 200, payload: JSON.stringify({ flows: live.concat([{ id: 'fm.tab.0001', type: 'tab', info: 'Flow manager, v0.1.0' }]) }) }, ctx, {});
-check(r[5].payload.includes('not shown: Flow manager: 0.1.0 · up to date'), 'registry beyond MAX_LINES reported in status');
+runBrain({ statusCode: 200, payload: ghEnv(reg6) }, ctx, {});
+VERS.concat(['9.9.9']).forEach(v => runBrain({ statusCode: 200, payload: ghEnv({ version: v }) }, ctx, {}));
+r = runBrain({ statusCode: 200, payload: JSON.stringify({ flows: live.concat([{ id: 'xx', type: 'tab', info: 'v9.9.9' }]) }) }, ctx, {});
+check(r[6].payload.includes('not shown: Extra flow: 9.9.9 · up to date'), 'registry beyond MAX_LINES reported in status');
 
 // FM_ADMIN_BASE override
 ctx = mkCtx();
 runBrain({ payload: 'check' }, ctx, { FM_ADMIN_BASE: 'http://nras:1880' });
 runBrain({ statusCode: 200, payload: ghEnv(REG) }, ctx, { FM_ADMIN_BASE: 'http://nras:1880' });
-['0.7.19', '0.6.11', '1.5.2', '4.12.15'].forEach(v => runBrain({ statusCode: 200, payload: ghEnv({ version: v }) }, ctx, { FM_ADMIN_BASE: 'http://nras:1880' }));
+VERS.forEach(v => runBrain({ statusCode: 200, payload: ghEnv({ version: v }) }, ctx, { FM_ADMIN_BASE: 'http://nras:1880' }));
 r = runBrain({ statusCode: 200, payload: JSON.stringify({ flows: live }) }, ctx, { FM_ADMIN_BASE: 'http://nras:1880' });
-check(r[5].payload.includes('Checked 4 flow(s)'), 'FM_ADMIN_BASE override works');
+check(r[6].payload.includes('Checked 5 flow(s)'), 'FM_ADMIN_BASE override works');
+
+// ---------- logic: fm.brain - self-update machine ----------
+const tabURL = GH + 'NR-FlowManager/contents/flow-manager-tab.json';
+// live fixture for the self machine: an OLD manager (v0.1.2) + foreign nodes
+const selfLive = { flows: [
+    { id: '743a62898f598be4', type: 'tab', info: 'NR-Somfy, v0.7.19' },
+    { id: 'fm.tab.0001', type: 'tab', info: 'NR-FlowManager - Flow manager, v0.1.2.' },
+    { id: 'fm.page', type: 'ui_tab', name: 'Flow manager' },
+    { id: 'fm.brain', type: 'function' },
+    { id: 'clu0002', type: 'inject', props: [{ p: 'payload', v: '0.6.14' }] }
+], rev: 5 };
+
+// press [Update manager] -> GET /flows (read-only first)
+ctx = mkCtx();
+r = runBrain({ payload: 'selfupdate' }, ctx, {});
+check(req(r[0]) && r[0].url === 'http://127.0.0.1:1880/flows', 'selfupdate press -> GET /flows');
+check(r[0].headers['Node-RED-API-Version'] === 'v2', 'self GET /flows v2 header');
+check(!r[0].headers['Authorization'], 'no auth header without adminAuth');
+check(r[5].payload === 'reading the live flows (read-only)...', 'fm line progress');
+check(r[6].payload === 'Checking the manager repo for updates...', 'status progress');
+
+// 401 without creds -> selfFail mentions FM_ADMIN_USER
+ctx = mkCtx();
+runBrain({ payload: 'selfupdate' }, ctx, {});
+r = runBrain({ statusCode: 401 }, ctx, {});
+check(isSelfFail(r) && r[6].payload.includes('FM_ADMIN_USER'), 'self 401 without creds -> fail mentions FM_ADMIN_USER');
+check(ctx._mem.st.self === null, 'self state cleared after fail');
+
+// 401 with creds -> token -> Bearer retry of the same request
+ctx = mkCtx();
+runBrain({ payload: 'selfupdate' }, ctx, { FM_ADMIN_USER: 'a', FM_ADMIN_PASS: 'b' });
+r = runBrain({ statusCode: 401 }, ctx, { FM_ADMIN_USER: 'a', FM_ADMIN_PASS: 'b' });
+check(r[0].method === 'POST' && r[0].url === 'http://127.0.0.1:1880/auth/token', 'self 401 -> POST /auth/token');
+r = runBrain({ statusCode: 200, payload: { access_token: 'stk1' } }, ctx, { FM_ADMIN_USER: 'a', FM_ADMIN_PASS: 'b' });
+check(req(r[0]) && r[0].url === 'http://127.0.0.1:1880/flows' && r[0].headers['Authorization'] === 'Bearer stk1', 'self token -> Bearer retry GET /flows');
+
+// legacy array (no rev) -> refused
+ctx = mkCtx();
+runBrain({ payload: 'selfupdate' }, ctx, {});
+r = runBrain({ statusCode: 200, payload: selfLive.flows }, ctx, {});
+check(isSelfFail(r) && r[5].payload.includes('no rev'), 'self: legacy array without rev -> fail');
+
+// marker missing -> refused
+ctx = mkCtx();
+runBrain({ payload: 'selfupdate' }, ctx, {});
+r = runBrain({ statusCode: 200, payload: { flows: [{ id: 'x1', type: 'tab' }], rev: 3 } }, ctx, {});
+check(isSelfFail(r) && r[5].payload.includes('marker not found'), 'self: no fm.tab.0001 marker -> fail');
+
+// good GET /flows -> snapshot + version.json
+ctx = mkCtx();
+runBrain({ payload: 'selfupdate' }, ctx, {});
+r = runBrain({ statusCode: 200, payload: selfLive }, ctx, {});
+check(req(r[0]) && r[0].url === verURL('NR-FlowManager'), 'self: live ok -> GET own version.json');
+check(ctx._file.FM_selfSnapshot && ctx._file.FM_selfSnapshot.version === '0.1.2', 'self: pre-deploy snapshot persisted (file store)');
+check(ctx._file.FM_selfSnapshot.flows.length === 3, 'self: snapshot holds the 3 fm.* nodes');
+check(r[5].payload === '0.1.2 · reading the manager repo...', 'self: fm line shows live version while reading');
+
+// same version -> up to date, done, no further request
+r = runBrain({ statusCode: 200, payload: ghEnv({ version: '0.1.2' }) }, ctx, {});
+check(!r[0], 'self: up to date -> no further request');
+check(r[5].payload === '0.1.2 · up to date', 'self: fm line up to date');
+check(r[6].payload === 'Flow manager v0.1.2 is up to date.', 'self: status up to date');
+check(ctx._mem.st.self === null, 'self: state cleared on up-to-date');
+
+// newer version -> download tab
+ctx = mkCtx();
+runBrain({ payload: 'selfupdate' }, ctx, {});
+runBrain({ statusCode: 200, payload: selfLive }, ctx, {});
+r = runBrain({ statusCode: 200, payload: ghEnv({ version: '0.2.0' }) }, ctx, {});
+check(req(r[0]) && r[0].url === tabURL, 'self: newer remote -> GET flow-manager-tab.json');
+check(r[5].payload === '0.2.0 · downloading...', 'self: fm line downloading');
+
+// tab download failures (re-run up to the tab phase for each)
+const toTab = () => { const c = mkCtx(); runBrain({ payload: 'selfupdate' }, c, {}); runBrain({ statusCode: 200, payload: selfLive }, c, {}); runBrain({ statusCode: 200, payload: ghEnv({ version: '0.2.0' }) }, c, {}); return c; };
+ctx = toTab();
+r = runBrain({ statusCode: 500, payload: 'x' }, ctx, {});
+check(isSelfFail(r) && r[5].payload.includes('flow-manager-tab.json HTTP 500'), 'self: tab 500 -> fail');
+ctx = toTab();
+r = runBrain({ statusCode: 200, payload: ghEnv({ nope: 1 }) }, ctx, {});
+check(isSelfFail(r) && r[5].payload.includes('not a JSON array'), 'self: non-array tab -> fail');
+ctx = toTab();
+r = runBrain({ statusCode: 200, payload: ghEnv([{ id: 'foreign.node', type: 'function' }]) }, ctx, {});
+check(isSelfFail(r) && r[6].payload.includes('non-fm node ids'), 'self: foreign id -> refused');
+ctx = toTab();
+r = runBrain({ statusCode: 200, payload: ghEnv([{ id: 'fm.a', type: 'function' }, { id: 'fm.a', type: 'function' }]) }, ctx, {});
+check(isSelfFail(r) && r[6].payload.includes('duplicate node ids'), 'self: duplicate ids -> refused');
+ctx = toTab();
+r = runBrain({ statusCode: 200, payload: ghEnv([{ id: 'fm.b', type: 'function' }]) }, ctx, {});
+check(isSelfFail(r) && r[6].payload.includes('no fm.tab.0001 tab node'), 'self: no tab node -> refused');
+ctx = toTab();
+r = runBrain({ statusCode: 200, payload: ghEnv([{ id: 'fm.tab.0001', type: 'tab', info: 'Flow manager, v9.9.9' }]) }, ctx, {});
+check(isSelfFail(r) && r[6].payload.includes('does not mention v0.2.0'), 'self: tab info version mismatch -> refused');
+
+// good tab (the real built file) -> palette GET /nodes
+ctx = toTab();
+r = runBrain({ statusCode: 200, payload: ghEnv(TAB) }, ctx, {});
+check(req(r[0]) && r[0].url === 'http://127.0.0.1:1880/nodes', 'self: tab validated -> GET /nodes');
+check(r[5].payload === '0.2.0 · checking the palette...', 'self: fm line palette');
+
+// palette failures
+const toPalette = () => { const c = toTab(); runBrain({ statusCode: 200, payload: ghEnv(TAB) }, c, {}); return c; };
+ctx = toPalette();
+r = runBrain({ statusCode: 500, payload: 'x' }, ctx, {});
+check(isSelfFail(r) && r[5].payload.includes('GET /nodes HTTP 500'), 'self: /nodes 500 -> fail');
+ctx = toPalette();
+r = runBrain({ statusCode: 200, payload: 'nope' }, ctx, {});
+check(isSelfFail(r) && r[5].payload.includes('no palette list'), 'self: /nodes non-array -> fail');
+// missing type in the palette: craft a tab whose only exotic type is absent
+ctx = toTab();
+runBrain({ statusCode: 200, payload: ghEnv([{ id: 'fm.tab.0001', type: 'tab', info: 'Flow manager, v0.2.0' }, { id: 'fm.x', type: 'ui_nonexistent' }]) }, ctx, {});
+r = runBrain({ statusCode: 200, payload: [{ types: ['function', 'inject'] }] }, ctx, {});
+check(isSelfFail(r) && r[6].payload.includes('ui_nonexistent'), 'self: missing palette type -> refused');
+check(ctx._mem.st.self === null && ctx._file.FM_selfPending == null, 'self: refused palette leaves no pending marker');
+
+// good palette -> deploy POST issued with rev + snapshot + pending marker
+const paletteTypes = Array.from(new Set(TAB.map(n => n.type)));
+ctx = toPalette();
+r = runBrain({ statusCode: 200, payload: [{ types: paletteTypes }] }, ctx, {});
+check(r[0] && r[0].method === 'POST' && r[0].url === 'http://127.0.0.1:1880/flows', 'self: palette ok -> POST /flows');
+check(r[0].headers['Node-RED-API-Version'] === 'v2' && r[0].headers['Node-RED-Deployment-Type'] === 'full', 'self: POST headers v2 + full');
+check(r[0].headers['Content-Type'] === 'application/json', 'self: POST Content-Type');
+const postBody = JSON.parse(r[0].payload);
+check(postBody.rev === 5, 'self: POST body carries the live rev (5)');
+check(postBody.flows.length === 2 + TAB.length, 'self: merged = non-fm live (' + 2 + ') + new tab (' + TAB.length + ')');
+check(postBody.flows.filter(n => /^fm\./.test(String(n.id))).length === TAB.length, 'self: merged holds exactly the new fm.* nodes');
+check(!postBody.flows.some(n => n.id === 'fm.brain' && n.func === undefined), 'self: merged fm nodes carry their func');
+check(ctx._file.FM_selfPending && ctx._file.FM_selfPending.version === '0.2.0' && ctx._file.FM_selfPending.from === '0.1.2', 'self: in-flight marker written before the POST');
+check(r[6].payload.includes('Deploy sent'), 'self: status says deploy sent');
+
+// deploy response 200 -> deployed + marker cleared
+r = runBrain({ statusCode: 200, payload: '' }, ctx, {});
+check(r[5].payload === '0.2.0 · deployed', 'self: fm line deployed');
+check(r[6].payload.includes('updated to v0.2.0'), 'self: status confirms the update');
+check(ctx._file.FM_selfPending === null, 'self: pending marker cleared after 200');
+check(ctx._mem.st.self === null, 'self: state cleared after deploy');
+
+// deploy 409 -> fail, marker cleared
+ctx = toPalette();
+runBrain({ statusCode: 200, payload: [{ types: paletteTypes }] }, ctx, {});
+r = runBrain({ statusCode: 409 }, ctx, {});
+check(isSelfFail(r) && r[5].payload.includes('409'), 'self: 409 -> fail with retry hint');
+check(ctx._file.FM_selfPending === null, 'self: pending marker cleared after 409');
+
+// guards: check during self; self during check
+ctx = mkCtx();
+runBrain({ payload: 'selfupdate' }, ctx, {});
+r = runBrain({ payload: 'check' }, ctx, {});
+check(r[6].payload.includes('Self-update in progress'), 'guard: check press during self -> wait message');
+check(ctx._mem.st.check == null, 'guard: check NOT started during self');
+ctx = mkCtx();
+runBrain({ payload: 'check' }, ctx, {});
+r = runBrain({ payload: 'selfupdate' }, ctx, {});
+check(r[6].payload.includes('A check is in progress'), 'guard: self press during check -> wait message');
+check(ctx._mem.st.self == null, 'guard: self NOT started during check');
+
+// network error during self
+ctx = mkCtx();
+runBrain({ payload: 'selfupdate' }, ctx, {});
+r = runBrain({ error: { message: 'ECONNREFUSED' } }, ctx, {});
+check(isSelfFail(r) && r[6].payload.includes('network error (self:flows)'), 'self: catch error -> selfFail with phase');
+
+// a successful check clears a stale pending marker
+ctx = mkCtx();
+ctx._file.FM_selfPending = { version: '0.2.0', from: '0.1.2', at: 't' };
+runBrain({ payload: 'check' }, ctx, {});
+runBrain({ statusCode: 200, payload: ghEnv(REG) }, ctx, {});
+VERS.forEach(v => runBrain({ statusCode: 200, payload: ghEnv({ version: v }) }, ctx, {}));
+runBrain({ statusCode: 200, payload: { flows: live, rev: 1 } }, ctx, {});
+check(ctx._file.FM_selfPending === null, 'successful check clears FM_selfPending');
 
 // ---------- logic: fm.verfn ----------
 const vf = verfn.func;
 const runVerfn = (ctx) => mkFn(vf)({ payload: 'boot' }, mkEnv({}), ctx, {});
 ctx = mkCtx();
 r = runVerfn(ctx);
-check(r.length === 5 && r.every(x => x.payload === 'No check run yet.'), 'no last check -> placeholder on all texts');
+check(r.length === 6 && r.every(x => x.payload === 'No check run yet.'), 'no last check -> placeholder on all 6 outputs');
 ctx = mkCtx();
-ctx._file.FM_lastCheck = { lines: ['a', 'b', 'c', 'd'], status: 'Checked 4 flow(s): 1 update(s) available.', at: 't' };
+ctx._file.FM_lastCheck = { lines: ['a', 'b', 'c', 'd', 'e'], status: 'Checked 5 flow(s): 1 update(s) available.', at: 't' };
 r = runVerfn(ctx);
-check(r[0].payload === 'a' && r[1].payload === 'b' && r[2].payload === 'c' && r[3].payload === 'd', 'boot restores the 4 lines');
-check(r[4].payload === 'Checked 4 flow(s): 1 update(s) available.', 'boot restores the status');
+check(r[0].payload === 'a' && r[1].payload === 'b' && r[2].payload === 'c' && r[3].payload === 'd' && r[4].payload === 'e', 'boot restores the 5 lines');
+check(r[5].payload === 'Checked 5 flow(s): 1 update(s) available.', 'boot restores the status');
 ctx = mkCtx();
 ctx._file.FM_lastCheck = { lines: ['a'], status: 'Check failed: registry HTTP 404', at: 't' };
 r = runVerfn(ctx);
-check(r[0].payload === 'a' && r[1].payload === 'No data.' && r[4].payload.startsWith('Check failed'), 'partial lines -> No data. placeholders');
+check(r[0].payload === 'a' && r[1].payload === 'No data.' && r[5].payload.startsWith('Check failed'), 'partial lines -> No data. placeholders');
+// pending marker -> boot verdict
+ctx = mkCtx();
+ctx._file.FM_lastCheck = { lines: ['a', 'b', 'c', 'd', 'e'], status: 'old', at: 't' };
+ctx._file.FM_selfPending = { version: '0.2.0', from: '0.1.2', at: 't2' };
+r = runVerfn(ctx);
+check(r[4].payload === '0.2.0 · deployed', 'boot: pending marker -> fm line deployed');
+check(r[5].payload.includes('updated to v0.2.0') && r[5].payload.includes('from v0.1.2'), 'boot: pending marker -> status verdict');
+check(ctx._file.FM_selfPending === null, 'boot: pending marker cleared after the verdict');
+check(r[0].payload === 'a', 'boot: other lines still restored');
 
 // ---------- report ----------
-console.log('\nNR-FlowManager harness v0.1.2: ' + pass + ' pass, ' + failCnt + ' fail');
+console.log('\nNR-FlowManager harness v0.2.0: ' + pass + ' pass, ' + failCnt + ' fail');
 if (failCnt) { fails.forEach(f => console.log('  FAIL: ' + f)); process.exit(1); }
