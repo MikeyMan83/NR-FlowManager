@@ -927,3 +927,880 @@
         "fm.wp064"
       ]
     ],
+    "func": "// [FM] new flow.json received; now fetch palette info (GET /nodes)\nconst st = flow.get(\"WPU\") || {};\nif (!Array.isArray(msg.payload)) {\n    return [null, { payload: \"Download of the new flow.json failed (status \" + msg.statusCode + \") via \" + msg.url + \". Is the repo correct (flows (X.Y.Z stable).json in the root) or the flowUrl in version.json?\", topic: \"Flow manager error\" }];\n}\nflow.set(\"WPU_newFlows\", msg.payload, \"memory\");\n// integrity: the changelog node in the file must report the expected version\nlet newVers = null;\nfor (const n of msg.payload) {\n    if (n && n.name === \"Line - Changelog\" && typeof n.format === \"string\") {\n        const m = /Version (\\d+\\.\\d+\\.\\d+)/.exec(n.format);\n        if (m) { newVers = m[1]; break; }\n    }\n}\nif (newVers && st.latest && st.latest.version && newVers !== st.latest.version) {\n    return [null, { payload: \"Download verification failed: the downloaded flow reports version \" + newVers + \" while version \" + st.latest.version + \" was expected (changelog node). Download refused; nothing was changed.\", topic: \"Flow manager error\" }];\n}\nconst base = adminBase();\n// GET /nodes only returns JSON with Accept: application/json (editor-api v4/v5); without it you get the HTML config blob\nconst headers = { \"Node-RED-API-Version\": \"v2\", \"Accept\": \"application/json\" };\nconst tok = flow.get(\"WPU_token\", \"memory\");\nif (tok) { headers[\"Authorization\"] = \"Bearer \" + tok; }\nmsg.url = base + \"/nodes\";\nmsg.method = \"GET\";\nmsg.headers = headers;\nmsg.payload = \"\";\nreturn [msg, null];\n\nfunction adminBase() {\n    // Server-side only: loopback (this flow runs inside Node-RED) or the\n    // FM_ADMIN_BASE environment variable. NEVER from a dashboard field: that\n    // would allow FM_ADMIN_USER/PASS to be sent to an arbitrary URL\n    // by someone with dashboard access only.\n    const b = (env.get(\"FM_ADMIN_BASE\") || \"\").trim();\n    if (b) { return b.replace(/\\/+$/, \"\"); }\n    let root = \"\";\n    try { root = (RED.settings && RED.settings.httpAdminRoot) || \"\"; } catch (e) { root = \"\"; }\n    return (\"http://127.0.0.1:1880\" + root).replace(/\\/+$/, \"\");\n}\n",
+    "outputs": 2,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": []
+  },
+  {
+    "id": "fm.wp0022",
+    "type": "http request",
+    "z": "fm.tab.0001",
+    "name": "GET /nodes (palette)",
+    "x": 4220,
+    "y": 720,
+    "wires": [
+      [
+        "fm.wp0030"
+      ]
+    ],
+    "method": "use",
+    "ret": "obj",
+    "paytoqs": "ignore",
+    "url": "",
+    "tls": "",
+    "persist": false,
+    "proxy": "",
+    "insecureHTTPParser": false,
+    "authType": "",
+    "senderr": false,
+    "headers": [],
+    "timeout": 60
+  },
+  {
+    "id": "fm.wp0023",
+    "type": "http request",
+    "z": "fm.tab.0001",
+    "name": "POST /flows (atoom)",
+    "x": 4860,
+    "y": 720,
+    "wires": [
+      [
+        "fm.wp0031"
+      ]
+    ],
+    "method": "use",
+    "ret": "obj",
+    "paytoqs": "ignore",
+    "url": "",
+    "tls": "",
+    "persist": false,
+    "proxy": "",
+    "insecureHTTPParser": false,
+    "authType": "",
+    "senderr": false,
+    "headers": [],
+    "timeout": 60
+  },
+  {
+    "id": "fm.wp0025",
+    "type": "file",
+    "z": "fm.tab.0001",
+    "name": "Write backup",
+    "x": 2300,
+    "y": 960,
+    "wires": [
+      [
+        "fm.wp0026"
+      ]
+    ],
+    "filename": "filename",
+    "filenameType": "msg",
+    "appendNewline": false,
+    "createDir": true,
+    "overwriteFile": "true"
+  },
+  {
+    "id": "fm.wp0026",
+    "type": "function",
+    "z": "fm.tab.0001",
+    "name": "[FM] backup done",
+    "x": 2620,
+    "y": 960,
+    "wires": [
+      [
+        "fm.wp065"
+      ]
+    ],
+    "func": "// [FM] backup written: notification with file name + download link (with token)\n// The link is a relative path (httpNodeRoot + /fmwp/backup): the browser\n// resolves it on the same origin as this dashboard. The token goes ONLY to\n// the client that pressed [Back up settings] (via fm.wp076 -> fm.wp0076 toast with\n// sendall:false): per node-red-dashboard ui.js/ui_toast.js a\n// sendall:false toast only becomes private with a filled msg.socketid; without socketid\n// io.emit does a broadcast. v4.8 dropped socketid (kept only _client) so\n// the token still reached all dashboard clients. v4.8.1 passes socketid\n// along with _client. Not via the shared status line or a sendall toast.\n// v4.9.1: the toast uses raw:true with a real <a> link. DB1 HTML-escapes non-raw\n// toast text (main.js show-toast: textContent -> innerHTML), so there a URL\n// is not a clickable link; with raw:true its own HTML is rendered (the content here\n// is fully server-generated: file name with timestamp + alnum token).\nconst name = msg.filename || \"wp-backup.json\";\nconst tokStr = flow.get(\"WPU_dlToken\", \"memory\");\nconst tok = tokStr ? \"?token=\" + tokStr : \"\";\nlet root = \"\";\ntry { root = (RED.settings && RED.settings.httpNodeRoot) || \"\"; } catch (e) { root = \"\"; }\nconst link = root + \"/fmwp/backup\" + tok;\nreturn { payload: \"<b>Backup written:</b> \" + name + \" (disk copy wp-backup-latest.json for [Restore backup]).<br/><b><a href=\\\"\" + link + \"\\\">Download the backup</a></b> (click here, this toast stays open 60 seconds; the token is only visible in this message, only to the client that made the backup via msg.socketid, valid 24 hours and replaced with every new backup; without or expired token the download is refused).\", topic: \"Flow manager backup\", _client: msg._client, socketid: msg.socketid, timeout: 60 }; // v4.12.7: 60 s via msg.timeout (the node displayTime is empty; DB1 has no sticky mode)\n",
+    "outputs": 1,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": []
+  },
+  {
+    "id": "fm.wp0027",
+    "type": "http in",
+    "z": "fm.tab.0001",
+    "name": "GET /fmwp/backup",
+    "x": 1660,
+    "y": 1040,
+    "wires": [
+      [
+        "fm.wp0028"
+      ]
+    ],
+    "url": "/fmwp/backup",
+    "method": "get",
+    "upload": false,
+    "swaggerDoc": ""
+  },
+  {
+    "id": "fm.wp0028",
+    "type": "function",
+    "z": "fm.tab.0001",
+    "name": "[FM] serve backup",
+    "x": 1980,
+    "y": 1040,
+    "wires": [
+      [
+        "fm.wp0029"
+      ]
+    ],
+    "func": "// [FM] download endpoint: serve the latest backup, only with a token\n// http-in nodes are NOT covered by adminAuth; the token from the backup notification\n// replaces the missing authentication.\nconst b = global.get(\"WPU_BACKUP\", \"memory\");\nconst q = (msg.req && msg.req.query) || {};\nif (!b) {\n    msg.statusCode = 404;\n    msg.headers = { \"Content-Type\": \"application/json\" };\n    msg.payload = { error: \"No backup made yet. Press [Back up settings] first.\" };\n    return msg;\n}\nconst dlTok = flow.get(\"WPU_dlToken\", \"memory\");\nconst dlTokTime = flow.get(\"WPU_dlTokenTime\", \"memory\");\nconst tokVers = dlTok && (!dlTokTime || (Date.now() - dlTokTime <= 24 * 60 * 60 * 1000));\nif (!tokVers || q.token !== dlTok) {\n    msg.statusCode = 403;\n    msg.headers = { \"Content-Type\": \"application/json\" };\n    msg.payload = { error: \"Download token missing, wrong or expired (24 hours after [Back up settings]). The current token is in the message right after; optionally make a new [Back up settings].\" };\n    return msg;\n}\nmsg.payload = JSON.stringify(b, null, 2);\nmsg.headers = {\n    \"Content-Type\": \"application/json\",\n    \"Content-Disposition\": \"attachment; filename=\" + (b.meta && b.meta.generated ? \"wp-backup-\" + b.meta.generated.slice(0, 10) + \".json\" : \"wp-backup.json\")\n};\nreturn msg;\n",
+    "outputs": 1,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": []
+  },
+  {
+    "id": "fm.wp0029",
+    "type": "http response",
+    "z": "fm.tab.0001",
+    "name": "response",
+    "x": 2300,
+    "y": 1040,
+    "wires": [],
+    "statusCode": "",
+    "headers": {}
+  },
+  {
+    "id": "fm.wp0030",
+    "type": "function",
+    "z": "fm.tab.0001",
+    "name": "[FM] MERGE + pre-flight",
+    "x": 4540,
+    "y": 720,
+    "wires": [
+      [
+        "fm.wp0023"
+      ],
+      [
+        "fm.wp066"
+      ],
+      [
+        "fm.wp0057"
+      ]
+    ],
+    "func": "// ============================================================================\n// [FM] THE CORE: id-based merge of the WP package\n// Works with stable node ids (verified 26.3.1 -> 26.5.1), with\n// safety nets in case Ed ever releases a version with COMPLETELY new ids:\n//   - flow tabs are matched on LABEL as well as id (\"WP Dash\", ...;\n//     labels have never changed so far); a rebuilt package then cleans\n//     up the old tabs after all\n//   - if the new package contains an UNCONFIGURED placeholder broker\n//     (host \"x.x.x.x\"), all mqtt references are rewritten to the locally\n//     most-used broker (prevents a silent MQTT mess after a rebuild)\n// Further rules (id-stable scenario):\n//   1. Nodes inside package tabs: the local definition is replaced by the new one.\n//   2. Package config nodes by id: same, EXCEPT mqtt-broker: the local broker\n//      ALWAYS wins (your host/port is kept).\n//   3. Locally configured broker references in package mqtt nodes keep\n//      the reference from the local version (prevents broken 'missing config').\n//   4. Everything outside the package: untouched.\n//   5. Singleton configs (global-config ui_base): only the package version.\n//   6. Pre-flight: palette check and duplicate-id check before the POST.\n//   7. Reporting of leftover suspicious old items (not deleted\n//      automatically; see _orphanUiTabs / _suspectTabs; only on an id rebuild).\n// ============================================================================\nconst st = flow.get(\"WPU\") || {};\n// large blobs only in the memory store: no MB-scale persistent write bursts\nconst local = flow.get(\"WPU_localFlows\", \"memory\");\nconst newPkg = flow.get(\"WPU_newFlows\", \"memory\");\nconst errMsg = (t) => [null, { payload: t, topic: \"Flow manager error\" }, null];\n\nif (!Array.isArray(local) || !Array.isArray(newPkg)) {\n    return errMsg(\"Internal error: local flows or new package missing. Again: [Check] and [Update HeishaMoNR].\");\n}\n\n// ---- 1. Palette check ----\n// GET /nodes: flat list of node sets with types[] (editor-api/registry), only\n// JSON with Accept: application/json (set on the /nodes request). Sets with\n// err or enabled=false do not count. tab/subflow/group/junction and\n// subflow:<id> are flow config types and never appear in /nodes.\nconst BUILTIN = new Set([\"tab\", \"subflow\", \"group\", \"junction\"]);\nconst sets = msg.payload;\nconst available = new Set();\nif (!Array.isArray(sets)) {\n    if (msg.statusCode === 401) {\n        flow.set(\"WPU_token\", null, \"memory\");\n        flow.set(\"WPU_tokenTime\", null, \"memory\");\n        return errMsg(\"Admin login refused (401) while fetching palette info. Press [Check HeishaMoNR] and [Update HeishaMoNR] again; a new token will then be fetched.\");\n    }\n    return errMsg(\"Cannot read palette info (GET /nodes returned no list; status \" + msg.statusCode + \"). Check FM_ADMIN_BASE or report this as a bug.\");\n}\nfor (const s of sets) {\n    const entries = (s && Array.isArray(s.nodes)) ? s.nodes : [s];\n    for (const e of entries) {\n        if (!e || e.err || e.enabled === false) { continue; }\n        const types = Array.isArray(e.types) ? e.types : (e.type ? [e.type] : []);\n        for (const t of types) { available.add(t); }\n    }\n}\nconst missing = [];\nfor (const n of newPkg) {\n    if (!n.type || BUILTIN.has(n.type) || n.type.indexOf(\"subflow:\") === 0) { continue; }\n    if (!available.has(n.type) && missing.indexOf(n.type) === -1) {\n        missing.push(n.type);\n    }\n}\nif (missing.length > 0) {\n    return errMsg(\"Cannot update: node type(s) missing in the palette: \" + missing.join(\", \") + \". First install the required Node-RED libraries (see repo documentation).\");\n}\n\n// ---- 2. Determine the scope ----\nconst pkgIds = new Set(newPkg.map(n => n.id));\nconst pkgTabs = newPkg.filter(n => n.type === \"tab\" || n.type === \"subflow\");\nconst pkgTabIds = new Set(pkgTabs.map(n => n.id));\n// label of a tab, name of a subflow (subflows have name, no label)\nconst tabLabel = (t) => String((t.type === \"subflow\" ? (t.name || t.label) : (t.label || t.name)) || \"\").trim();\nconst pkgTabLabels = new Set(pkgTabs.map(tabLabel).filter(Boolean));\n\n// Local flow tabs that belong to the package by LABEL (rebuild safety net).\n// Per-label policy: a label match is only cleaned up if NOT ONE local tab\n// with that label matches the package on ID (a true id rebuild). With an\n// id-stable release the package tab already matches on id; an extra personal\n// tab that happens to have the same label is guaranteed to survive.\nconst doomedLocalTabs = new Set();\nconst labelTabs = new Map();\nfor (const n of local) {\n    if (n.type === \"tab\" || n.type === \"subflow\") {\n        const L = tabLabel(n);\n        if (pkgTabLabels.has(L)) {\n            if (!labelTabs.has(L)) { labelTabs.set(L, { ids: [], onId: 0 }); }\n            const e = labelTabs.get(L);\n            e.ids.push(n.id);\n            if (pkgTabIds.has(n.id)) { e.onId++; }\n        }\n    }\n}\nfor (const e of labelTabs.values()) {\n    if (e.onId === 0) { for (const id of e.ids) { doomedLocalTabs.add(id); } }\n}\n\n// ---- 3. Map the brokers ----\nconst localBrokers = new Set();\nfor (const n of local) { if (n.type === \"mqtt-broker\") { localBrokers.add(n.id); } }\n// local broker references inside the old package (id-stable scenario)\nconst localBrokerRef = new Map();\nfor (const n of local) {\n    const inPkg = pkgIds.has(n.id) || (n.z && (pkgTabIds.has(n.z) || doomedLocalTabs.has(n.z))) || doomedLocalTabs.has(n.id);\n    if (inPkg && n.broker) { localBrokerRef.set(n.id, n.broker); }\n}\n// the locally most-used broker = the \"live\" broker (rebuild safety net)\nconst usage = {};\nfor (const n of local) {\n    if (n.broker) { usage[n.broker] = (usage[n.broker] || 0) + 1; }\n}\nlet liveBroker = null, liveMax = -1;\nfor (const id of Object.keys(usage)) {\n    if (usage[id] > liveMax && localBrokers.has(id)) { liveMax = usage[id]; liveBroker = id; }\n}\n// package broker definitions (to recognize placeholders)\nconst pkgBrokerDefs = new Map();\nfor (const n of newPkg) { if (n.type === \"mqtt-broker\") { pkgBrokerDefs.set(n.id, n); } }\n\n// keep the local global-config env: the user's environment variables\n// must not get lost if the package ships its own global-config\nlet localGlobalEnv = null;\nfor (const n of local) {\n    if (n.type === \"global-config\" && Array.isArray(n.env) && n.env.length > 0) { localGlobalEnv = n.env; }\n}\n\n// v4.12.15: the enabled/disabled state of a package tab is a local runtime\n// choice (e.g. GUI_02 kept disabled); capture it before the drop below, the\n// package tab definition would otherwise re-enable the tab on every update.\nconst localTabDisabled = {};\nfor (const n of local) {\n    if ((n.type === \"tab\" || n.type === \"subflow\") && n.disabled === true) { localTabDisabled[n.id] = true; }\n}\n\n// ---- 4. Local nodes: drop the package part (except the local broker) ----\nconst result = [];\nfor (const n of local) {\n    const inPkg = pkgIds.has(n.id) || doomedLocalTabs.has(n.id) ||\n        (n.z && (pkgTabIds.has(n.z) || doomedLocalTabs.has(n.z)));\n    if (!inPkg) { result.push(n); continue; }\n    if (n.type === \"mqtt-broker\") { result.push(n); }\n}\n\n// ---- 5. Add the new package definitions ----\nconst pendingBrokers = [];\nfor (const n of newPkg) {\n    if (n.type === \"mqtt-broker\") {\n        if (localBrokers.has(n.id)) { continue; }\n        pendingBrokers.push(n);\n        continue;\n    }\n    const def = JSON.parse(JSON.stringify(n));\n    if ((def.type === \"tab\" || def.type === \"subflow\") && localTabDisabled[def.id]) {\n        // v4.12.15: keep the tab disabled when the local instance had it disabled\n        def.disabled = true;\n    }\n    if (def.broker) {\n        const pkgDef = pkgBrokerDefs.get(def.broker);\n        if (pkgDef && pkgDef.broker === \"x.x.x.x\" && liveBroker) {\n            def.broker = liveBroker; // safety net: unconfigured package broker\n        } else if (localBrokerRef.has(n.id) && localBrokers.has(localBrokerRef.get(n.id))) {\n            def.broker = localBrokerRef.get(n.id); // keep the local reference\n        }\n    }\n    if (def.type === \"global-config\" && localGlobalEnv) {\n        // merge env: local entries win, new package entries are appended\n        const merged = localGlobalEnv.slice();\n        for (const pe of (def.env || [])) {\n            if (!merged.some(le => le.name === pe.name)) { merged.push(pe); }\n        }\n        def.env = merged;\n    }\n    result.push(def);\n}\nfor (const b of pendingBrokers) {\n    const used = result.some(n => n && n.broker === b.id);\n    if (used) { result.push(b); }\n}\n\n// ---- 6. Singleton config types: only the package version ----\nconst SINGLETONS = [\"global-config\", \"ui_base\"];\nconst pkgSingletons = {};\nfor (const n of newPkg) { if (SINGLETONS.indexOf(n.type) !== -1) { pkgSingletons[n.type] = true; } }\nfor (let i = result.length - 1; i >= 0; i--) {\n    const n = result[i];\n    if (pkgSingletons[n.type] && !pkgIds.has(n.id)) { result.splice(i, 1); }\n}\n\n// ---- 7. Sanity: no duplicate ids ----\nconst seen = new Set();\nfor (const n of result) {\n    if (seen.has(n.id)) { return errMsg(\"Internal error: duplicate node id after merge: \" + n.id + \". NOT pushed; report this as a bug.\"); }\n    seen.add(n.id);\n}\n\n// ---- 8. Report: leftover old items ----\n// ui_tab labels of the new package (\"Home\", \"Settings\", ...): too generic to\n// delete automatically, so only REPORT, and only when there is a clear\n// id REBUILD going on (doomedLocalTabs > 0). In an id-stable merge a\n// personal tab that happens to share its name has no place in the report.\nconst newUiTabNames = new Set(newPkg.filter(n => n.type === \"ui_tab\").map(n => String(n.name || \"\").trim()));\n// true id rebuild = label match WITHOUT id match (in id-stable merges all\n// label matches coincide with id matches and this is zero)\nconst rebuildDetected = Array.from(doomedLocalTabs).some(id => !pkgIds.has(id));\nconst orphanUiTabs = [];\nif (rebuildDetected) {\n    for (const n of result) {\n        if (n.type === \"ui_tab\" && !pkgIds.has(n.id) && newUiTabNames.has(String(n.name || \"\").trim())) {\n            orphanUiTabs.push(n.name || n.id);\n        }\n    }\n}\n// local tabs with a \"WP \" name that no longer fit the new package\n// (\"WP Personal\" is the official personal tab and is excluded;\n// \"WP Update\" is the old updater tab (still live in parallel): never called \"suspicious\")\nconst suspectTabs = [];\nfor (const n of result) {\n    if (n.type === \"tab\" && n.label && /^WP /i.test(String(n.label)) &&\n        !/^WP (Personal|Update)$/i.test(String(n.label).trim()) &&\n        !pkgTabLabels.has(String(n.label).trim())) {\n        suspectTabs.push(n.label);\n    }\n}\nlet report = [];\nif (orphanUiTabs.length) { report.push(orphanUiTabs.length + \" old dashboard tab(s) from a previous version were left behind (name matches the new package); clean up via Configuration Nodes if empty/duplicate.\"); }\nif (suspectTabs.length) { report.push(\"Local tab(s) with WP name not recognized in the new package: \" + suspectTabs.join(\", \") + \"; possibly renamed by the developer; check manually.\"); }\n\n// ---- 8b. Merge statistics: what exactly changes? ----\n// Compares the running flows with the new package by id. \"updated\" =\n// same id but different content (position x/y does not count), \"new\" = in the\n// package but not running locally yet, \"removed\" = sat in a package tab\n// (or was a package singleton config such as global-config/ui_base) and is dropped.\n// The toast shows the summary; the full name list goes to the Node-RED log.\nconst localById = new Map(local.map(n => [n.id, n]));\nconst pkgScope = new Set(Array.from(pkgTabIds).concat(Array.from(doomedLocalTabs)));\nconst stripXY = (n) => { const o = Object.assign({}, n); delete o.x; delete o.y; return JSON.stringify(o); };\nconst stNew = [], stUpd = [];\nfor (const n of newPkg) {\n    const old = localById.get(n.id);\n    if (!old) { stNew.push(n); }\n    else if (stripXY(old) !== stripXY(n)) { stUpd.push(n); }\n}\nconst stDel = local.filter(n =>\n    !pkgIds.has(n.id) &&\n    ((n.z && pkgScope.has(n.z)) || n.type === \"global-config\" || n.type === \"ui_base\") &&\n    n.type !== \"mqtt-broker\"\n);\nconst stSame = local.filter(n => pkgIds.has(n.id)).length - stUpd.length;\nconst shortName = (n) => String(n.name || n.label || n.type) + \" (\" + n.id + \")\";\nconst statLine = (list) => \"(\" + list.length + \"): \" + (list.length ? list.slice(0, 20).map(shortName).join(\"; \") + (list.length > 20 ? \"; and \" + (list.length - 20) + \" more\" : \"\") : \"none\");\nnode.log(\"[FM] NEW nodes \" + statLine(stNew));\nnode.log(\"[FM] UPDATED nodes \" + statLine(stUpd));\nnode.log(\"[FM] REMOVED nodes \" + statLine(stDel));\n\n// ---- 9. POST preparation ----\nconst c = flow.get(\"WPU_cfg\") || {};\nconst base = adminBase();\nconst tok = flow.get(\"WPU_token\", \"memory\");\nconst headers = { \"Content-Type\": \"application/json\", \"Node-RED-Deployment-Type\": \"full\" };\nif (st.apiV2) {\n    headers[\"Node-RED-API-Version\"] = \"v2\";\n    if (tok) { headers[\"Authorization\"] = \"Bearer \" + tok; }\n} else if (tok) {\n    headers[\"Authorization\"] = \"Bearer \" + tok;\n}\nconst body = (st.apiV2) ? { flows: result, rev: st.rev } : result;\n\nnode.log(\"[FM] \" + local.length + \" -> \" + result.length + \" nodes; POST /flows (v\" + (st.apiV2 ? \"2\" : \"1\") + \", rev \" + (st.rev || \"-\") + \")\");\nnode.status({ text: \"Deploying \" + result.length + \" nodes\" + (report.length ? \" | \" + report.join(\" \") : \"\") });\n// out3: write the current flows as a FALLBACK first (rollback, independent of the rev conflict check)\nconst bdir = (c.backupDir || \"\").replace(/[\\/\\\\]+$/, \"\");\nconst bpfx = bdir ? bdir + \"/\" : \"\";\nconst snapStamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, \"-\");\nconst snapMsg = { payload: JSON.stringify(local), filename: bpfx + \"wp-preupdate-flows-\" + snapStamp + \".json\" };\nreturn [{\n    url: base + \"/flows\", method: \"POST\", headers: headers, payload: body,\n    _localCount: local.length, _newCount: result.length,\n    _orphanUiTabs: orphanUiTabs, _suspectTabs: suspectTabs,\n    _mergeStats: { added: stNew.length, updated: stUpd.length, removed: stDel.length, unchanged: stSame },\n    _newNames: stNew.slice(0, 5).map(n => String(n.name || n.label || n.type))\n}, null, snapMsg];\nfunction adminBase() {\n    // Server-side only: loopback (this flow runs inside Node-RED) or the\n    // FM_ADMIN_BASE environment variable. NEVER from a dashboard field: that\n    // would allow FM_ADMIN_USER/PASS to be sent to an arbitrary URL\n    // by someone with dashboard access only.\n    const b = (env.get(\"FM_ADMIN_BASE\") || \"\").trim();\n    if (b) { return b.replace(/\\/+$/, \"\"); }\n    let root = \"\";\n    try { root = (RED.settings && RED.settings.httpAdminRoot) || \"\"; } catch (e) { root = \"\"; }\n    return (\"http://127.0.0.1:1880\" + root).replace(/\\/+$/, \"\");\n}\n",
+    "outputs": 3,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": []
+  },
+  {
+    "id": "fm.wp0031",
+    "type": "function",
+    "z": "fm.tab.0001",
+    "name": "[FM] deploy result",
+    "x": 5180,
+    "y": 720,
+    "wires": [
+      [
+        "fm.wp067"
+      ]
+    ],
+    "func": "// [FM] POST /flows result\n// NB: after a successful deploy Node-RED restarts the flows, so this message\n// may never arrive. Check the version number on [WP Home].\nif (msg.statusCode === 200 || msg.statusCode === 201 || msg.statusCode === 204 || msg.statusCode === 205) {\n    const isSelf = (msg._phase === \"selfupdate\"); // dead in this port (no self-update machine here); kept from the WP tab original\n    let text;\n    if (msg._mergeStats) {\n        const s = msg._mergeStats;\n        text = (isSelf ? \"Tab update succeeded: \" : \"Flow update succeeded: \") + s.added + \" new node(s)\" + (s.added > 0 ? \" (\" + (msg._newNames || []).join(\", \") + ((msg._newNames || []).length && s.added > (msg._newNames || []).length ? \", ...\" : \"\") + \")\" : \"\") + \", \" + s.updated + \" updated, \" + s.removed + \" removed, \" + s.unchanged + \" unchanged. \" + (isSelf ? \"The tab reloads itself; the Tab status field refreshes on restart.\" : \"The flows restart now. Open [WP Home] to check the new version number and refresh the dashboard.\") + \" Full name list (new/updated/removed) in the Node-RED log.\";\n    } else {\n        text = (isSelf ? \"Tab update succeeded\" : \"Flow update succeeded\") + \" (planned: \" + (msg._newCount || \"?\") + \" nodes)! \" + (isSelf ? \"The tab reloads itself; the Tab status field refreshes on restart.\" : \"The flows restart now. Open [WP Home] to check the new version number and refresh the dashboard.\");\n    }\n    if (msg._orphanUiTabs && msg._orphanUiTabs.length > 0) {\n        text += \" Note: \" + msg._orphanUiTabs.length + \" old dashboard tab(s) from a previous version were left behind (\" + msg._orphanUiTabs.slice(0, 5).join(\", \") + (msg._orphanUiTabs.length > 5 ? \", ...\" : \"\") + \"); clean up via Configuration Nodes if empty/duplicate.\";\n    }\n    if (msg._suspectTabs && msg._suspectTabs.length > 0) {\n        text += \" Warning: local tab(s) with WP name not recognized in the new package: \" + msg._suspectTabs.join(\", \") + \". Possibly renamed; check manually.\";\n    }\n    node.log(\"[FM] deploy OK (HTTP \" + msg.statusCode + \"); flows restarted\");\n    return { payload: text, topic: \"Flow manager done\" };\n}\nif (msg.statusCode === 409) {\n    node.warn(\"[FM] deploy refused: 409 rev conflict (flows changed in the meantime). Buffer: \" + String(typeof msg.payload === \"object\" ? JSON.stringify(msg.payload) : msg.payload).slice(0, 300));\n    return { payload: \"Deploy refused (409 rev conflict): the flows changed in the meantime. Press [Check HeishaMoNR] and [Update HeishaMoNR] again.\", topic: \"Flow manager error\" };\n}\nnode.warn(\"[FM] deploy failed with status \" + msg.statusCode + \". The old version keeps running. Full message: \" + String(typeof msg.payload === \"object\" ? JSON.stringify(msg.payload) : msg.payload).slice(0, 300));\nreturn { payload: \"Deploy failed with status \" + msg.statusCode + \". The old version keeps running. Full message in the Node-RED debug/log.\", topic: \"Flow manager error\" };",
+    "outputs": 1,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": []
+  },
+  {
+    "id": "fm.wp0035",
+    "type": "ui_toast",
+    "z": "fm.tab.0001",
+    "name": "Toast",
+    "x": 6140,
+    "y": 240,
+    "position": "top right",
+    "displayTime": "5",
+    "highlight": "",
+    "sendall": true,
+    "ok": "OK",
+    "cancel": "",
+    "raw": false,
+    "className": "",
+    "topic": ""
+  },
+  {
+    "id": "fm.wp0040",
+    "type": "function",
+    "z": "fm.tab.0001",
+    "name": "[FM] error",
+    "x": 6140,
+    "y": 160,
+    "wires": [
+      [
+        "fm.wp0009"
+      ],
+      [
+        "fm.wp0035"
+      ]
+    ],
+    "func": "// [FM] error messages to status + toast\nnode.status({ text: \"Error: \" + String(msg.payload).slice(0, 60) });\nnode.warn(\"[FM] \" + msg.payload);\nreturn [{ payload: String(msg.payload) }, msg];",
+    "outputs": 2,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": []
+  },
+  {
+    "id": "fm.wp0047",
+    "type": "file",
+    "z": "fm.tab.0001",
+    "name": "Write latest copy",
+    "x": 2300,
+    "y": 880,
+    "wires": [
+      []
+    ],
+    "filename": "filename",
+    "filenameType": "msg",
+    "appendNewline": false,
+    "createDir": true,
+    "overwriteFile": "true"
+  },
+  {
+    "id": "fm.wp0048",
+    "type": "ui_button",
+    "z": "fm.tab.0001",
+    "name": "Restore backup",
+    "x": 2300,
+    "y": 240,
+    "wires": [
+      [
+        "fm.wp0050"
+      ]
+    ],
+    "group": "fm.grp.backup",
+    "order": 2,
+    "width": 6,
+    "height": 1,
+    "passthru": false,
+    "label": "Restore backup",
+    "tooltip": "Reads the latest backup (wp-backup-latest.json) and restores it into the global context after confirmation. Also works after a Node-RED restart, because it reads from disk.",
+    "color": "",
+    "bgcolor": "",
+    "className": "",
+    "icon": "fa-undo",
+    "payload": "",
+    "payloadType": "str",
+    "topic": "",
+    "topicType": "str"
+  },
+  {
+    "id": "fm.wp0049",
+    "type": "ui_button",
+    "z": "fm.tab.0001",
+    "name": "Confirm restore backup",
+    "x": 2300,
+    "y": 320,
+    "wires": [
+      [
+        "fm.wp0053"
+      ]
+    ],
+    "group": "fm.grp.backup",
+    "order": 3,
+    "width": 6,
+    "height": 1,
+    "passthru": false,
+    "label": "Confirm restore backup",
+    "tooltip": "Applies the inspected backup to the global context. First writes a safety copy (snapshot) of the current state, so the restore itself is reversible too.",
+    "color": "",
+    "bgcolor": "",
+    "className": "",
+    "icon": "fa-check",
+    "payload": "",
+    "payloadType": "str",
+    "topic": "",
+    "topicType": "str"
+  },
+  {
+    "id": "fm.wp0050",
+    "type": "function",
+    "z": "fm.tab.0001",
+    "name": "[FM] restore: read backup",
+    "x": 1980,
+    "y": 1280,
+    "wires": [
+      [
+        "fm.wp0051"
+      ]
+    ],
+    "outputs": 1,
+    "func": "// [FM] restore phase 1: read the latest backup file\n// Reads from disk (wp-backup-latest.json, refreshed on every [Back up settings]),\n// so this also works after a Node-RED restart. Optional backup directory\n// field passed along (in the Docker container: /data, so the files survive the container).\nconst c = flow.get(\"WPU_cfg\") || {};\nconst dir = (c.backupDir || \"\").replace(/[\\/\\\\]+$/, \"\");\nconst pfx = dir ? dir + \"/\" : \"\";\nnode.status({ text: \"Reading \" + pfx + \"wp-backup-latest.json...\" });\nreturn { payload: \"\", filename: pfx + \"wp-backup-latest.json\" };\n"
+  },
+  {
+    "id": "fm.wp0051",
+    "type": "file in",
+    "z": "fm.tab.0001",
+    "name": "Read latest backup",
+    "x": 2300,
+    "y": 1280,
+    "wires": [
+      [
+        "fm.wp0052"
+      ]
+    ],
+    "filename": "filename",
+    "filenameType": "msg",
+    "format": "utf8",
+    "chunk": false,
+    "sendError": true,
+    "encoding": "none",
+    "output": "str"
+  },
+  {
+    "id": "fm.wp0052",
+    "type": "function",
+    "z": "fm.tab.0001",
+    "name": "[FM] restore: inspect backup",
+    "x": 2620,
+    "y": 1280,
+    "wires": [
+      [
+        "fm.wp068"
+      ],
+      [
+        "fm.wp069"
+      ]
+    ],
+    "outputs": 2,
+    "func": "// [FM] restore phase 2: inspect the backup file\n// out1: confirmation request | out2: error\nlet b = null;\ntry { b = JSON.parse(String(msg.payload)); } catch (e) { b = null; }\nif (!b || typeof b !== \"object\" || !b.globalContext || typeof b.globalContext !== \"object\") {\n    return [null, { payload: \"No valid backup file found (wp-backup-latest.json). Run [Back up settings] first and try again, or restore manually via the downloadable file.\", topic: \"Flow manager error\" }];\n}\nconst n = Object.keys(b.globalContext).length;\nconst gen = (b.meta && b.meta.generated) ? b.meta.generated.slice(0, 19).replace(\"T\", \" \") : \"unknown\";\nconst fv = (b.meta && b.meta.flowVersion) ? b.meta.flowVersion : \"unknown\";\nflow.set(\"WPU_restore\", { backup: b, keys: n, generated: gen });\nnode.status({ text: \"Inspection: \" + n + \" keys (\" + gen + \")\" });\nreturn [{ payload: \"Backup inspected: \" + n + \" settings keys, made \" + gen + \" (flow \" + fv + \"). Press [Confirm restore backup] to restore.\", topic: \"Flow manager restore\" }, null];\n"
+  },
+  {
+    "id": "fm.wp0053",
+    "type": "function",
+    "z": "fm.tab.0001",
+    "name": "[FM] restore: snapshot current state",
+    "x": 1980,
+    "y": 1440,
+    "wires": [
+      [
+        "fm.wp0054"
+      ],
+      [
+        "fm.wp070"
+      ]
+    ],
+    "outputs": 2,
+    "func": "// [FM] restore phase 3: safety copy of the CURRENT state first,\n// only then apply. That makes the restore itself reversible too.\n// out1 -> write snapshot | out2 -> error\nconst pend = flow.get(\"WPU_restore\");\nif (!pend || !pend.backup) {\n    return [null, { payload: \"Nothing to confirm: press [Restore backup] first to inspect a backup.\", topic: \"Flow manager error\" }];\n}\nconst keys = global.keys() || [];\nconst dump = {};\nfor (const k of keys) {\n    if (k.indexOf(\"WPU_\") === 0) { continue; }\n    try { dump[k] = global.get(k); } catch (e) { /* skip not serializable */ }\n}\nconst ts = new Date().toISOString();\nconst snap = {\n    meta: {\n        generated: ts,\n        nodeRedFlow: \"HeishaMoNR [Flow manager] pre-restore snapshot\",\n        nodeCount: keys.length\n    },\n    globalContext: dump\n};\nconst stamp = ts.slice(0, 19).replace(/[:T]/g, \"-\");\nnode.status({ text: \"Making snapshot for restore...\" });\nconst c = flow.get(\"WPU_cfg\") || {};\nconst dir = (c.backupDir || \"\").replace(/[\\/\\\\]+$/, \"\");\nconst pfx = dir ? dir + \"/\" : \"\";\nreturn [{ payload: JSON.stringify(snap, null, 2), filename: pfx + \"wp-prerestore-snapshot-\" + stamp + \".json\" }, null];\n"
+  },
+  {
+    "id": "fm.wp0054",
+    "type": "file",
+    "z": "fm.tab.0001",
+    "name": "Write pre-restore snapshot",
+    "x": 2300,
+    "y": 1440,
+    "wires": [
+      [
+        "fm.wp0055"
+      ]
+    ],
+    "filename": "filename",
+    "filenameType": "msg",
+    "appendNewline": false,
+    "createDir": true,
+    "overwriteFile": "true"
+  },
+  {
+    "id": "fm.wp0055",
+    "type": "function",
+    "z": "fm.tab.0001",
+    "name": "[FM] restore: apply",
+    "x": 2620,
+    "y": 1440,
+    "wires": [
+      [
+        "fm.wp071"
+      ],
+      [
+        "fm.wp072"
+      ]
+    ],
+    "outputs": 2,
+    "func": "// [FM] restore phase 4: restore the backup into the global context\n// Merge semantics: all keys from the backup overwrite the current values;\n// extra keys that exist now are kept (they did not exist yet at backup time).\n// out1: notification | out2: error\nconst pend = flow.get(\"WPU_restore\");\nif (!pend || !pend.backup || !pend.backup.globalContext) {\n    return [null, { payload: \"Internal error: inspected backup missing. Again: [Restore backup].\", topic: \"Flow manager error\" }];\n}\n// positive confirmation that the pre-restore snapshot was actually written:\n// the file node only passes the msg on after a successful write (errors go\n// to the catch node). No snapshot file name = no confirmation: DO NOT restore.\nif (typeof msg.filename !== \"string\" || msg.filename.indexOf(\"wp-prerestore-snapshot\") === -1) {\n    return [null, { payload: \"Restore stopped: there is no confirmation that the pre-restore snapshot was written (any write error appears separately in the error message). Nothing restored; try again.\", topic: \"Flow manager error\" }];\n}\nconst snap = msg.filename;\nlet count = 0;\nfor (const k of Object.keys(pend.backup.globalContext)) {\n    if (k.indexOf(\"WPU_\") === 0) { continue; } // skip own state (WPU_BACKUP etc.)\n    try { global.set(k, pend.backup.globalContext[k]); count++; } catch (e) { /* skip */ }\n}\nflow.set(\"WPU_restore\", null);\nnode.status({ text: \"Restored: \" + count + \" keys\" });\nnode.warn(\"[FM] restore: \" + count + \" keys restored; snapshot of old state: \" + snap);\nreturn [{ payload: \"Restored: \" + count + \" settings keys from backup of \" + pend.generated + \". Safety copy of the old state: \" + snap + \". Check [WP Home] and optionally restart the WP flow.\", topic: \"Flow manager restore\" }, null];\n"
+  },
+  {
+    "id": "fm.wp0056",
+    "type": "catch",
+    "z": "fm.tab.0001",
+    "name": "Error on files (read backup / write snapshot)",
+    "x": 2300,
+    "y": 1600,
+    "wires": [
+      [
+        "fm.wp073"
+      ]
+    ],
+    "scope": [
+      "fm.wp0025",
+      "fm.wp0047",
+      "fm.wp0051",
+      "fm.wp0054",
+      "fm.wp0057"
+    ],
+    "uncaught": false
+  },
+  {
+    "id": "fm.wp0057",
+    "type": "file",
+    "z": "fm.tab.0001",
+    "name": "Write pre-update flow snapshot",
+    "x": 4540,
+    "y": 800,
+    "wires": [
+      []
+    ],
+    "filename": "filename",
+    "filenameType": "msg",
+    "appendNewline": false,
+    "createDir": true,
+    "overwriteFile": "true"
+  },
+  {
+    "id": "fm.wp0058",
+    "type": "ui_text_input",
+    "z": "fm.tab.0001",
+    "name": "Backup folder (optional)",
+    "x": 2300,
+    "y": 480,
+    "wires": [
+      [
+        "fm.wp0011"
+      ]
+    ],
+    "group": "fm.grp.backup",
+    "order": 5,
+    "width": 6,
+    "height": 1,
+    "passthru": false,
+    "mode": "text",
+    "delay": 300,
+    "label": "Backup folder (optional)",
+    "tooltip": "Folder where backup and snapshot files are written and read. In a Docker container: /data (the Node-RED data dir), otherwise the files land in the process working dir and are lost when the container is recreated. Leave empty = Node-RED working dir.",
+    "topic": "backupDir",
+    "sendOnBlur": true,
+    "className": "",
+    "topicType": "str"
+  },
+  {
+    "id": "fm.wp0059",
+    "type": "catch",
+    "z": "fm.tab.0001",
+    "name": "error: network (requests)",
+    "scope": [
+      "fm.wp0012",
+      "fm.wp0013",
+      "fm.wp0016",
+      "fm.wp0017",
+      "fm.wp0018",
+      "fm.wp0022",
+      "fm.wp0023"
+    ],
+    "uncaught": false,
+    "x": 2300,
+    "y": 1760,
+    "wires": [
+      [
+        "fm.wp005a"
+      ]
+    ]
+  },
+  {
+    "id": "fm.wp005a",
+    "type": "function",
+    "z": "fm.tab.0001",
+    "name": "[FM] network error readable",
+    "func": "// [FM] network errors, readable, to the error hub\n// on DNS/connection failures http request throws NO statusCode but an error;\n// without this catch they disappear silently into the debug sidebar.\nconst em = (msg.error && msg.error.message) ? String(msg.error.message) : (\"HTTP-status \" + ((msg.statusCode !== undefined && msg.statusCode !== null) ? msg.statusCode : \"unknown\"));\nnode.status({ text: \"Network error: \" + em.slice(0, 50) });\nreturn { payload: \"Network error: \" + em + \". Check whether Node-RED has an internet connection (DNS) and whether FM_ADMIN_BASE is correct; then press again.\", topic: \"Flow manager error\" };",
+    "outputs": 1,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 2300,
+    "y": 1840,
+    "wires": [
+      [
+        "fm.wp005b"
+      ]
+    ]
+  },
+  {
+    "id": "fm.wp005b",
+    "type": "link out",
+    "z": "fm.tab.0001",
+    "name": "error: network",
+    "links": [
+      "fm.wp074"
+    ],
+    "x": 2300,
+    "y": 1920,
+    "wires": []
+  },
+  {
+    "id": "fm.wp0076",
+    "type": "ui_toast",
+    "z": "fm.tab.0001",
+    "name": "Toast (this client)",
+    "x": 6140,
+    "y": 80,
+    "position": "top right",
+    "displayTime": "",
+    "highlight": "",
+    "sendall": false,
+    "ok": "OK",
+    "cancel": "",
+    "raw": true,
+    "className": "",
+    "topic": ""
+  },
+  {
+    "id": "fm.wp060",
+    "type": "link out",
+    "z": "fm.tab.0001",
+    "name": "error: admin-login",
+    "links": [
+      "fm.wp074"
+    ],
+    "x": 2620,
+    "y": 800,
+    "wires": []
+  },
+  {
+    "id": "fm.wp061",
+    "type": "link out",
+    "z": "fm.tab.0001",
+    "name": "error: read flows",
+    "links": [
+      "fm.wp074"
+    ],
+    "x": 3260,
+    "y": 640,
+    "wires": []
+  },
+  {
+    "id": "fm.wp062",
+    "type": "link out",
+    "z": "fm.tab.0001",
+    "name": "msg: version",
+    "links": [
+      "fm.wp075"
+    ],
+    "x": 3900,
+    "y": 640,
+    "wires": []
+  },
+  {
+    "id": "fm.wp063",
+    "type": "link out",
+    "z": "fm.tab.0001",
+    "name": "msg: repo-scan",
+    "links": [
+      "fm.wp075"
+    ],
+    "x": 4860,
+    "y": 640,
+    "wires": []
+  },
+  {
+    "id": "fm.wp064",
+    "type": "link out",
+    "z": "fm.tab.0001",
+    "name": "error: download",
+    "links": [
+      "fm.wp074"
+    ],
+    "x": 3900,
+    "y": 800,
+    "wires": []
+  },
+  {
+    "id": "fm.wp065",
+    "type": "link out",
+    "z": "fm.tab.0001",
+    "name": "msg: backup",
+    "links": [
+      "fm.wp076"
+    ],
+    "x": 2940,
+    "y": 960,
+    "wires": []
+  },
+  {
+    "id": "fm.wp066",
+    "type": "link out",
+    "z": "fm.tab.0001",
+    "name": "error: merge/deploy",
+    "links": [
+      "fm.wp074"
+    ],
+    "x": 4860,
+    "y": 800,
+    "wires": []
+  },
+  {
+    "id": "fm.wp067",
+    "type": "link out",
+    "z": "fm.tab.0001",
+    "name": "msg: deploy",
+    "links": [
+      "fm.wp075"
+    ],
+    "x": 5180,
+    "y": 800,
+    "wires": []
+  },
+  {
+    "id": "fm.wp068",
+    "type": "link out",
+    "z": "fm.tab.0001",
+    "name": "msg: inspection",
+    "links": [
+      "fm.wp075"
+    ],
+    "x": 2940,
+    "y": 1280,
+    "wires": []
+  },
+  {
+    "id": "fm.wp069",
+    "type": "link out",
+    "z": "fm.tab.0001",
+    "name": "error: inspection",
+    "links": [
+      "fm.wp074"
+    ],
+    "x": 2940,
+    "y": 1360,
+    "wires": []
+  },
+  {
+    "id": "fm.wp070",
+    "type": "link out",
+    "z": "fm.tab.0001",
+    "name": "error: snapshot",
+    "links": [
+      "fm.wp074"
+    ],
+    "x": 1980,
+    "y": 1520,
+    "wires": []
+  },
+  {
+    "id": "fm.wp071",
+    "type": "link out",
+    "z": "fm.tab.0001",
+    "name": "msg: restore",
+    "links": [
+      "fm.wp075"
+    ],
+    "x": 2940,
+    "y": 1440,
+    "wires": []
+  },
+  {
+    "id": "fm.wp072",
+    "type": "link out",
+    "z": "fm.tab.0001",
+    "name": "error: restore",
+    "links": [
+      "fm.wp074"
+    ],
+    "x": 2940,
+    "y": 1520,
+    "wires": []
+  },
+  {
+    "id": "fm.wp073",
+    "type": "link out",
+    "z": "fm.tab.0001",
+    "name": "error: file read",
+    "links": [
+      "fm.wp074"
+    ],
+    "x": 2300,
+    "y": 1680,
+    "wires": []
+  },
+  {
+    "id": "fm.wp074",
+    "type": "link in",
+    "z": "fm.tab.0001",
+    "name": "error messages",
+    "links": [
+      "fm.wp005b",
+      "fm.wp060",
+      "fm.wp061",
+      "fm.wp064",
+      "fm.wp066",
+      "fm.wp069",
+      "fm.wp070",
+      "fm.wp072",
+      "fm.wp073"
+    ],
+    "x": 5820,
+    "y": 160,
+    "wires": [
+      [
+        "fm.wp0040"
+      ]
+    ]
+  },
+  {
+    "id": "fm.wp075",
+    "type": "link in",
+    "z": "fm.tab.0001",
+    "name": "messages & status",
+    "links": [
+      "fm.wp062",
+      "fm.wp063",
+      "fm.wp067",
+      "fm.wp068",
+      "fm.wp071"
+    ],
+    "x": 5820,
+    "y": 320,
+    "wires": [
+      [
+        "fm.wp0035",
+        "fm.wp0009"
+      ]
+    ]
+  },
+  {
+    "id": "fm.wp076",
+    "type": "link in",
+    "z": "fm.tab.0001",
+    "name": "backup message (private)",
+    "links": [
+      "fm.wp0082",
+      "fm.wp065"
+    ],
+    "x": 5820,
+    "y": 240,
+    "wires": [
+      [
+        "fm.wp0076"
+      ]
+    ]
+  },
+  {
+    "id": "fm.wp0080",
+    "type": "ui_button",
+    "z": "fm.tab.0001",
+    "name": "Download flows",
+    "x": 2300,
+    "y": 400,
+    "wires": [
+      [
+        "fm.wp0010"
+      ]
+    ],
+    "group": "fm.grp.backup",
+    "order": 4,
+    "width": 6,
+    "height": 1,
+    "passthru": false,
+    "label": "Download flows",
+    "tooltip": "Fetches the FULL current flow via the Admin API (GET /flows) and gives a private download link (token, valid 24 hours) for /fmwp/flows",
+    "color": "",
+    "bgcolor": "",
+    "className": "",
+    "icon": "fa-file-archive-o",
+    "payload": "",
+    "payloadType": "str",
+    "topic": "flowdl",
+    "topicType": "str"
+  },
+  {
+    "id": "fm.wp0081",
+    "type": "function",
+    "z": "fm.tab.0001",
+    "name": "[FM] flow dump + private token",
+    "x": 3580,
+    "y": 800,
+    "outputs": 2,
+    "wires": [
+      [
+        "fm.wp0082"
+      ],
+      [
+        "fm.wp074"
+      ]
+    ],
+    "func": "// [FM] flow download: store the flows just fetched via GET /flows\n// in the memory store + create a download token + PRIVATE notification\n// (fm.wp0082 -> fm.wp076 hub; pass socketid: DB1 emitSocket broadcasts otherwise!\n// see v4.8.1). out1: private notification | out2: error (error hub)\nconst st = flow.get(\"WPU\") || {};\nconst flows = flow.get(\"WPU_localFlows\", \"memory\");\nif (!Array.isArray(flows)) {\n    return [null, { payload: \"Internal error: no flows in memory. Press [Download flows] again.\", topic: \"Flow manager error\" }];\n}\nconst ts = new Date().toISOString();\nconst dump = {\n    meta: {\n        generated: ts,\n        rev: st.rev || null,\n        nodeCount: flows.length,\n        nodeRedFlow: \"HeishaMoNR [Flow manager] full-flow download (via Admin API GET /flows)\"\n    },\n    flows: flows\n};\nflow.set(\"WPU_flowDump\", dump, \"memory\");\nconst tok = \"fl\" + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);\nflow.set(\"WPU_flowDlToken\", tok, \"memory\");\nflow.set(\"WPU_flowDlTokenTime\", Date.now(), \"memory\");\nlet root = \"\";\ntry { root = (RED.settings && RED.settings.httpNodeRoot) || \"\"; } catch (e) { root = \"\"; }\nconst link = root + \"/fmwp/flows?token=\" + tok;\nreturn [{ payload: \"<b>Flow download ready:</b> \" + flows.length + \" nodes (rev \" + (st.rev || \"-\") + \").<br/><b><a href=\\\"\" + link + \"\\\">Download the flows</a></b> (click here, this toast stays open 60 seconds; the token is only visible in this message, only to the client that started the download via msg.socketid, valid 24 hours; without or expired token the download is refused). NB: credentials from the credential store are NOT in the flow JSON (the Admin API strips them); legacy plaintext fields in node configs are.\", topic: \"Flow manager flow\", socketid: msg.socketid, _client: msg._client, timeout: 60 }, null]; // v4.12.7: 60 s via msg.timeout (the node displayTime is empty; DB1 has no sticky mode)\n",
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": []
+  },
+  {
+    "id": "fm.wp0082",
+    "type": "link out",
+    "z": "fm.tab.0001",
+    "name": "msg: flow-download (private)",
+    "links": [
+      "fm.wp076"
+    ],
+    "x": 3580,
+    "y": 880,
+    "wires": []
+  },
+  {
+    "id": "fm.wp0083",
+    "type": "http in",
+    "z": "fm.tab.0001",
+    "name": "GET /fmwp/flows",
+    "x": 1660,
+    "y": 1120,
+    "wires": [
+      [
+        "fm.wp0084"
+      ]
+    ],
+    "url": "/fmwp/flows",
+    "method": "get",
+    "upload": false,
+    "swaggerDoc": ""
+  },
+  {
+    "id": "fm.wp0084",
+    "type": "function",
+    "z": "fm.tab.0001",
+    "name": "[FM] serve flow",
+    "x": 1980,
+    "y": 1120,
+    "outputs": 1,
+    "wires": [
+      [
+        "fm.wp0085"
+      ]
+    ],
+    "func": "// [FM] flow download endpoint: served ONLY with a valid token\n// (http-in nodes are NOT covered by adminAuth; the token replaces authentication,\n// just like /fmwp/backup)\nconst b = flow.get(\"WPU_flowDump\", \"memory\");\nconst q = (msg.req && msg.req.query) || {};\nif (!b) {\n    msg.statusCode = 404;\n    msg.headers = { \"Content-Type\": \"application/json\" };\n    msg.payload = { error: \"No flow fetched yet. Press [Download flows] first.\" };\n    return msg;\n}\nconst tok = flow.get(\"WPU_flowDlToken\", \"memory\");\nconst tokTime = flow.get(\"WPU_flowDlTokenTime\", \"memory\");\nconst tokVers = tok && (!tokTime || (Date.now() - tokTime <= 24 * 60 * 60 * 1000));\nif (!tokVers || q.token !== tok) {\n    msg.statusCode = 403;\n    msg.headers = { \"Content-Type\": \"application/json\" };\n    msg.payload = { error: \"Flow download token missing, wrong or expired (24 hours after [Download flows]). The current token is in the private message right after the click.\" };\n    return msg;\n}\nmsg.payload = JSON.stringify(b, null, 2);\nmsg.headers = {\n    \"Content-Type\": \"application/json\",\n    \"Content-Disposition\": \"attachment; filename=\" + (b.meta && b.meta.generated ? \"flows-\" + b.meta.generated.slice(0, 10) + \".json\" : \"flows.json\")\n};\nreturn msg;\n",
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": []
+  },
+  {
+    "id": "fm.wp0085",
+    "type": "http response",
+    "z": "fm.tab.0001",
+    "name": "flow response",
+    "x": 2300,
+    "y": 1120,
+    "wires": [],
+    "statusCode": "",
+    "headers": {}
+  }
+]
