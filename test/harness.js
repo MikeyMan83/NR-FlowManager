@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// NR-FlowManager test harness - v0.1.0
+// NR-FlowManager test harness - v0.1.1
 // Structural checks on flow-manager-tab.json / flows.json / version.json plus
 // logic checks on fm.brain and fm.verfn (evaluated with new Function and
 // mocked env/context). Run: node test/harness.js
@@ -45,7 +45,7 @@ wireIds.forEach(id => check(byId[id] !== undefined, 'wired target exists: ' + id
 const tabNode = TAB.find(n => n.type === 'tab');
 must(tabNode, 'tab node exists');
 check(tabNode.id === 'fm.tab.0001' && tabNode.label === 'Flow manager', 'tab node id/label');
-check(/NR-FlowManager .*v0\.1\.0/.test(tabNode.info), 'tab info carries the v0.1.0 marker');
+check(/NR-FlowManager .*v0\.1\.1/.test(tabNode.info), 'tab info carries the v0.1.1 marker');
 check(tabNode.info.includes('github.com/MikeyMan83/NR-FlowManager'), 'tab info names the repo');
 check(tabNode.info.includes('check-only') || tabNode.info.includes('Check-only'), 'tab info states check-only');
 
@@ -117,7 +117,7 @@ check(!/ghp_|github_pat|Bearer [A-Za-z0-9]{20,}/.test(tabT), 'no embedded tokens
 check(bf.includes("env.get('FM_ADMIN_BASE')") && bf.includes("http://127.0.0.1:1880"), 'admin base defaults to loopback');
 
 // ---------- structural: registry + version ----------
-check(VER.version === '0.1.0', 'version.json is 0.1.0');
+check(VER.version === '0.1.1', 'version.json is 0.1.1');
 check(tabNode.info.includes('v' + VER.version), 'tab info marker matches version.json');
 check(JSON.stringify(JSON.parse(flowsT), null, 2) + '\n' === flowsT, 'flows.json roundtrip');
 check(typeof REG.comment === 'string' && REG.comment.length > 40, 'registry has an explanatory comment');
@@ -147,6 +147,7 @@ check(r[0].headers['Accept'] === 'application/vnd.github+json', 'GitHub Accept h
 check(r[0].headers['User-Agent'] === 'NR-FlowManager', 'GitHub User-Agent header');
 check(r[5].payload === 'Fetching the flow registry...', 'press status message');
 check(r[1] === null && r[2] === null && r[3] === null && r[4] === null, 'press leaves flow lines untouched');
+
 
 // registry failures (a fail clears the state, so re-press before each)
 const retryReg = (pl, code) => { runBrain({ payload: 'check' }, ctx, {}); return runBrain({ statusCode: code, payload: pl }, ctx, {}); };
@@ -190,6 +191,33 @@ check(r[5].payload === 'Checked 4 flow(s): 1 update(s) available.', 'status summ
 check(ctx._file.FM_lastCheck && ctx._file.FM_lastCheck.lines.length === 4, 'report persisted to file store');
 check(ctx._mem.st.check === null, 'check state cleared after report');
 check(!r[0], 'no further HTTP request after report');
+
+// ---------- logic: ret:'obj' semantics (fm.http parses successful responses) ----------
+ctx = mkCtx();
+runBrain({ payload: 'check' }, ctx, {});
+r = runBrain({ statusCode: 200, payload: JSON.parse(ghEnv(REG)) }, ctx, {});
+check(req(r[0]) && r[0].url === verURL('NR-Somfy'), 'ret obj: registry arrives as a parsed object');
+r = runBrain({ statusCode: 200, payload: JSON.parse(ghEnv({ version: '0.7.19' })) }, ctx, {});
+check(ctx._mem.st.check.results[0].remote === '0.7.19', 'ret obj: version.json envelope arrives parsed');
+['0.6.11', '1.5.2', '4.12.15'].forEach(v => runBrain({ statusCode: 200, payload: JSON.parse(ghEnv({ version: v })) }, ctx, {}));
+r = runBrain({ statusCode: 200, payload: { flows: live, rev: 9 } }, ctx, {});
+check(r[1].payload === '0.7.19 · up to date' && r[2].payload === '0.6.11 · UPDATE AVAILABLE' && r[4].payload === '4.12.15 · not found in live flows', 'ret obj: /flows arrives as the parsed v2 object');
+check(r[5].payload === 'Checked 4 flow(s): 1 update(s) available.', 'ret obj: full report from parsed payloads');
+ctx = mkCtx();
+runBrain({ payload: 'check' }, ctx, {});
+runBrain({ statusCode: 200, payload: JSON.parse(ghEnv(REG)) }, ctx, {});
+['0.7.19', '0.6.11', '1.5.2', '4.12.15'].forEach(v => runBrain({ statusCode: 200, payload: JSON.parse(ghEnv({ version: v })) }, ctx, {}));
+r = runBrain({ statusCode: 200, payload: live }, ctx, {});
+check(r[5].payload === 'Checked 4 flow(s): 1 update(s) available.', 'ret obj: legacy /flows arrives as a parsed array');
+ctx = mkCtx();
+runBrain({ payload: 'check' }, ctx, { FM_ADMIN_USER: 'a', FM_ADMIN_PASS: 'b' });
+runBrain({ statusCode: 200, payload: JSON.parse(ghEnv(REG)) }, ctx, { FM_ADMIN_USER: 'a', FM_ADMIN_PASS: 'b' });
+['0.7.19', '0.6.11', '1.5.2', '4.12.15'].forEach(v => runBrain({ statusCode: 200, payload: JSON.parse(ghEnv({ version: v })) }, ctx, { FM_ADMIN_USER: 'a', FM_ADMIN_PASS: 'b' }));
+r = runBrain({ statusCode: 401 }, ctx, { FM_ADMIN_USER: 'a', FM_ADMIN_PASS: 'b' });
+r = runBrain({ statusCode: 200, payload: { access_token: 'tk-obj' } }, ctx, { FM_ADMIN_USER: 'a', FM_ADMIN_PASS: 'b' });
+check(r[0].headers['Authorization'] === 'Bearer tk-obj', 'ret obj: parsed token response');
+r = runBrain({ statusCode: 200, payload: { flows: live } }, ctx, { FM_ADMIN_USER: 'a', FM_ADMIN_PASS: 'b' });
+check(r[5].payload === 'Checked 4 flow(s): 1 update(s) available.', 'ret obj: report after parsed-token auth retry');
 
 // legacy array shape
 ctx = mkCtx();
@@ -311,5 +339,5 @@ r = runVerfn(ctx);
 check(r[0].payload === 'a' && r[1].payload === 'No data.' && r[4].payload.startsWith('Check failed'), 'partial lines -> No data. placeholders');
 
 // ---------- report ----------
-console.log('\nNR-FlowManager harness v0.1.0: ' + pass + ' pass, ' + failCnt + ' fail');
+console.log('\nNR-FlowManager harness v0.1.1: ' + pass + ' pass, ' + failCnt + ' fail');
 if (failCnt) { fails.forEach(f => console.log('  FAIL: ' + f)); process.exit(1); }

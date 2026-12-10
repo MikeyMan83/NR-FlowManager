@@ -1,4 +1,4 @@
 {
-  "version": "0.1.0",
-  "notes": "First release. Check-only flow manager: one [Check all flows] button on its own Flow manager tab compares each registry flow's remote version.json against the installed version read from the live flows via a read-only GET /flows. Never installs, updates or removes anything (phase 2 adds update, phase 3 install/remove)."
+  "version": "0.1.1",
+  "notes": "Fix: fm.brain body() now accepts already-parsed response objects (http request node ret obj delivered the GitHub envelope as an object; v0.1.0 ran JSON.parse on it and failed with \"is not valid JSON\" on the first registry call). No node wiring or id changes."
 }

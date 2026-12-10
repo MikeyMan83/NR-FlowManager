@@ -1,7 +1,9 @@
 #!/usr/bin/env node
-// NR-FlowManager check simulation - v0.1.0
+// NR-FlowManager check simulation - v0.1.1
 // End-to-end walk of the full [Check all flows] run against a mocked HTTP
 // layer: registry -> per-flow version.json -> read-only GET /flows -> report.
+// v0.1.1: all successful responses arrive as PARSED objects, exactly as the
+// fm.http node (ret obj) delivers them in the live runtime.
 // Also covers the adminAuth (401 -> /auth/token -> Bearer retry) path and the
 // network-catch fail path. Run: node test/check-sim.js
 'use strict';
@@ -27,7 +29,7 @@ const live = { flows: [
     { id: '743a62898f598be4', type: 'tab', info: 'NR-Somfy - Somfy Tahoma APIs tab, v0.7.19. Self-update.' },
     { id: 'clu0002', type: 'inject', props: [{ p: 'payload', v: '0.6.10' }] },
     { id: 'habridge.tab.0001', type: 'tab', info: 'HA Bridge v1.5.2 (see version.json / CHANGELOG.md)' },
-    { id: 'fm.tab.0001', type: 'tab', info: 'NR-FlowManager - Flow manager, v0.1.0.' }
+    { id: 'fm.tab.0001', type: 'tab', info: 'NR-FlowManager - Flow manager, v0.1.1.' }
 ], rev: 7 };
 
 // A check run driven by a scripted HTTP responder.
@@ -57,9 +59,9 @@ function must(cond, msg) { if (!cond) { console.log('ABORT: ' + msg); process.ex
 let ctx = mkCtx();
 const remotes = { 'NR-Somfy': '0.7.19', 'NR-Climate': '0.6.11', 'HeishamonNR-ha-bridge': '1.5.2', 'HeishamonNR-update-tab': '4.12.15' };
 const handlers = {};
-handlers['NR-FlowManager/contents/flows.json'] = { code: 200, payload: gh(REG) };
-Object.keys(remotes).forEach(repo => handlers[repo + '/contents/version.json'] = { code: 200, payload: gh({ version: remotes[repo] }) });
-handlers['/flows'] = { code: 200, payload: JSON.stringify(live) };
+handlers['NR-FlowManager/contents/flows.json'] = { code: 200, payload: JSON.parse(gh(REG)) };
+Object.keys(remotes).forEach(repo => handlers[repo + '/contents/version.json'] = { code: 200, payload: JSON.parse(gh({ version: remotes[repo] })) });
+handlers['/flows'] = { code: 200, payload: live };
 
 let { r, log } = runCheck(ctx, {}, handlers);
 check(log.length === 6, 'happy path: exactly 6 HTTP calls, got ' + log.length);
@@ -93,10 +95,10 @@ for (let hop = 0; hop < 25; hop++) {
     const m = rb[0];
     b.log.push({ method: m.method, url: m.url, headers: m.headers || {}, payload: m.payload });
     let resp;
-    if (m.url.includes('flows.json')) resp = { code: 200, payload: gh(REG) };
-    else if (m.url.includes('/auth/token')) resp = { code: 200, payload: JSON.stringify({ access_token: 'tok-sim-1' }) };
-    else if (m.url.endsWith('/flows')) { flowsTries++; resp = flowsTries === 1 ? { code: 401, payload: 'Unauthorized' } : { code: 200, payload: JSON.stringify(live) }; }
-    else { const repo = Object.keys(remotes).find(rp => m.url.includes(rp + '/contents/')); must(repo, 'version.json handler for ' + m.url); resp = { code: 200, payload: gh({ version: remotes[repo] }) }; }
+    if (m.url.includes('flows.json')) resp = { code: 200, payload: JSON.parse(gh(REG)) };
+    else if (m.url.includes('/auth/token')) resp = { code: 200, payload: { access_token: 'tok-sim-1' } };
+    else if (m.url.endsWith('/flows')) { flowsTries++; resp = flowsTries === 1 ? { code: 401, payload: 'Unauthorized' } : { code: 200, payload: live }; }
+    else { const repo = Object.keys(remotes).find(rp => m.url.includes(rp + '/contents/')); must(repo, 'version.json handler for ' + m.url); resp = { code: 200, payload: JSON.parse(gh({ version: remotes[repo] })) }; }
     rb = brainFn({ statusCode: resp.code, payload: resp.payload }, mkEnv({ FM_ADMIN_USER: 'admin', FM_ADMIN_PASS: 'pw' }), ctx, {});
 }
 check(b.log.length === 8, 'B: 8 calls (registry + 4 ver + 401 /flows + token + retry), got ' + b.log.length);
@@ -124,5 +126,5 @@ check(d.r[2].payload === 'check failed (HTTP 500)', 'D: climate line reports the
 check(d.r[5].payload === 'Checked 4 flow(s): 0 update(s) available, 1 check(s) failed.', 'D: summary counts the failure');
 
 // ---------- report ----------
-console.log('\nNR-FlowManager check simulation v0.1.0: ' + pass + ' pass, ' + failCnt + ' fail');
+console.log('\nNR-FlowManager check simulation v0.1.1: ' + pass + ' pass, ' + failCnt + ' fail');
 if (failCnt) { fails.forEach(f => console.log('  FAIL: ' + f)); process.exit(1); }

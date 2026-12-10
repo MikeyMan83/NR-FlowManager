@@ -1,3 +1,13 @@
+## [0.1.1] - 2026-12-10
+
+### Fixed
+- fm.brain body() now accepts ALREADY-PARSED response objects: fm.http is ret obj, so every successful response (GitHub registry/version.json envelopes, GET /flows, /auth/token) arrives as an object, and v0.1.0 ran JSON.parse on it - the very first registry call failed with "Check failed: flows.json is not valid JSON" (live-found on the first real press, 10 Dec). Strings are still parsed, so both delivery shapes work.
+- No wiring, id or node changes; only the fm.brain func and the fm.tab.0001 info marker (0.1.0 -> 0.1.1).
+
+### Verified
+- Harness 164 -> 171 (new ret-obj block: parsed registry, parsed version.json envelopes, parsed v2-object AND legacy-array /flows, parsed token response through the 401/Bearer retry).
+- check-sim 45/45 now feeds ALL successful responses as parsed objects, exactly as the live http node delivers them - the gap that let this bug through.
+
 # Changelog
 
 All notable changes to NR-FlowManager are documented here.
