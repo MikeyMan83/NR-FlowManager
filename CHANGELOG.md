@@ -1,3 +1,15 @@
+## [0.3.3] - 2026-12-10
+
+### Changed (Michael's UI review: "half of it is redundant, the other half looks shitty ui")
+
+- **The duplicate HeishaMoNR card is gone**: `[Check HeishaMoNR]`, `Installed` and `Available` are removed - `[Check all flows]` owns check status and the Flows row already carries the one-tap `[Update HeishaMoNR]` button. `fm.wp0019`/`fm.wp001a` keep emitting installed/available on their outputs (logic untouched), only the UI texts they fed are unwired and deleted.
+- **One machine feedback line instead**: the fm.wp machine's reports (one-tap update, backup, restore, errors) land on a single full-width `Machine log` line under Status (the old `Flow status` text `fm.wp0009`, moved into the Flows group).
+- **Backup & admin is full-width** (group width 12) with two widgets per row: `[Back up settings]` / `[Restore backup]`, `[Confirm restore backup]` / `[Download flows]`, then the folder / user / password inputs - one clean column on mobile instead of the raw half-page stack.
+
+### Unchanged
+
+- No logic changes: the check machine, one-tap update, backup and restore machines are byte-identical; only dashboard widgets, one group and two wires changed (95 -> 91 nodes).
+
 ## [0.3.2] - 2026-12-10
 
 ### Fixed (live-found on Michael's first 0.3.1 check)

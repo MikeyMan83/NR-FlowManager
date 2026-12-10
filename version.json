@@ -1,4 +1,4 @@
 {
-  "version": "0.3.2",
-  "notes": "Check fix (live-found): a registry flow whose repo has no version.json (Ed's HeishaMoNR) no longer reports \"check failed (HTTP 404)\" - the check now falls back to scanning the repo root via the contents API for \"flows (X.Y.Z stable).json\", the same source the fm.wp cluster's repo scan uses. Non-404 errors still fail fast without a scan."
+  "version": "0.3.3",
+  "notes": "UI cleanup (Michael's review): the duplicate HeishaMoNR card is gone - [Check HeishaMoNR], Installed and Available removed ([Check all flows] owns check status; the Flows row has the one-tap [Update HeishaMoNR]). The fm.wp machine's reports (update / backup / restore) land on one full-width 'Machine log' line under Status. Backup & admin is full-width with two widgets per row. No logic changes: the check, one-tap update, backup and restore machines are untouched."
 }

@@ -4,7 +4,7 @@
     "type": "tab",
     "label": "Flow manager",
     "disabled": false,
-    "info": "NR-FlowManager (github.com/MikeyMan83/NR-FlowManager) - Flow manager, v0.3.2. Watches the flows in the registry (flows.json in this repo): [Check all flows] fetches each flow's version.json from GitHub and reads the installed versions from the live flows via ONE read-only GET /flows. The per-flow [Update ...] buttons drive each flow's own updater with its own button message. v0.3.0 absorbed the WP update tab's machine: the fm.wp* cluster on this tab updates Ed's HeishaMoNR flow package (since v0.3.1 [Update HeishaMoNR] is ONE tap: fresh check + download + deploy; [Check HeishaMoNR] is status only) and carries the global-context backup/restore chain ([Back up settings] / [Restore backup] / [Download flows]); the old WP Update tab keeps running in parallel, untouched, until removal. [Update manager] self-updates this tab from the repo (validate + palette pre-flight + snapshot + atomic POST /flows, WP-tab pattern). Env: FM_ADMIN_BASE (default http://127.0.0.1:1880); FM_ADMIN_USER / FM_ADMIN_PASS only when adminAuth is enabled.",
+    "info": "NR-FlowManager (github.com/MikeyMan83/NR-FlowManager) - Flow manager, v0.3.3. Watches the flows in the registry (flows.json in this repo): [Check all flows] fetches each flow's version.json from GitHub and reads the installed versions from the live flows via ONE read-only GET /flows. The per-flow [Update ...] buttons drive each flow's own updater with its own button message. v0.3.0 absorbed the WP update tab's machine: the fm.wp* cluster on this tab updates Ed's HeishaMoNR flow package (since v0.3.1 [Update HeishaMoNR] is ONE tap: fresh check + download + deploy; since v0.3.3 its reports land on the Machine log line) and carries the global-context backup/restore chain ([Back up settings] / [Restore backup] / [Download flows]); the old WP Update tab keeps running in parallel, untouched, until removal. [Update manager] self-updates this tab from the repo (validate + palette pre-flight + snapshot + atomic POST /flows, WP-tab pattern). Env: FM_ADMIN_BASE (default http://127.0.0.1:1880); FM_ADMIN_USER / FM_ADMIN_PASS only when adminAuth is enabled.",
     "env": []
   },
   {
@@ -397,20 +397,12 @@
     "layout": "col-left"
   },
   {
-    "id": "fm.grp.heisha",
-    "type": "ui_group",
-    "name": "HeishaMoNR",
-    "tab": "fm.page",
-    "order": 2,
-    "width": 6
-  },
-  {
     "id": "fm.grp.backup",
     "type": "ui_group",
     "name": "Backup & admin",
     "tab": "fm.page",
     "order": 3,
-    "width": 6
+    "width": 12
   },
   {
     "id": "fm.wp0000",
@@ -436,35 +428,6 @@
     "topic": "",
     "payload": "",
     "payloadType": "date"
-  },
-  {
-    "id": "fm.wp0001",
-    "type": "ui_button",
-    "z": "fm.tab.0001",
-    "name": "Check HeishaMoNR",
-    "x": 1660,
-    "y": 160,
-    "wires": [
-      [
-        "fm.wp0010"
-      ]
-    ],
-    "group": "fm.grp.heisha",
-    "order": 1,
-    "width": 6,
-    "height": 1,
-    "passthru": false,
-    "label": "Check HeishaMoNR",
-    "tooltip": "Checks the flow version (Installed vs Available, against the HeishaMoNR repo) and arms [Update HeishaMoNR] (valid for 1 hour). One Admin API call, one pinned raw fetch (cache-busted).",
-    "color": "",
-    "bgcolor": "",
-    "className": "",
-    "icon": "fa-search",
-    "payload": "",
-    "payloadType": "str",
-    "topic": "check",
-    "topicType": "str",
-    "info": "Checks the flow version (Installed vs Available, against the HeishaMoNR repo) and arms [Update HeishaMoNR] (valid for 1 hour). One Admin API call, one pinned raw fetch (cache-busted)."
   },
   {
     "id": "fm.wp0002",
@@ -548,42 +511,6 @@
     "pass": true
   },
   {
-    "id": "fm.wp0007",
-    "type": "ui_text",
-    "z": "fm.tab.0001",
-    "name": "Installed",
-    "x": 1660,
-    "y": 320,
-    "wires": [],
-    "label": "Installed",
-    "group": "fm.grp.heisha",
-    "order": 2,
-    "width": 3,
-    "height": 1,
-    "format": "{{msg.payload}}",
-    "layout": "row-spread",
-    "className": "",
-    "style": false
-  },
-  {
-    "id": "fm.wp0008",
-    "type": "ui_text",
-    "z": "fm.tab.0001",
-    "name": "Available",
-    "x": 1980,
-    "y": 320,
-    "wires": [],
-    "label": "Available",
-    "group": "fm.grp.heisha",
-    "order": 3,
-    "width": 3,
-    "height": 1,
-    "format": "{{msg.payload}}",
-    "layout": "row-spread",
-    "className": "",
-    "style": false
-  },
-  {
     "id": "fm.wp0009",
     "type": "ui_text",
     "z": "fm.tab.0001",
@@ -591,10 +518,10 @@
     "x": 1660,
     "y": 400,
     "wires": [],
-    "label": "Flow status",
-    "group": "fm.grp.heisha",
-    "order": 4,
-    "width": 6,
+    "label": "Machine log",
+    "group": "fm.grp.flows",
+    "order": 13,
+    "width": 12,
     "height": 2,
     "format": "{{msg.payload}}",
     "layout": "col-left",
@@ -845,12 +772,8 @@
     "x": 3900,
     "y": 560,
     "wires": [
-      [
-        "fm.wp0007"
-      ],
-      [
-        "fm.wp0008"
-      ],
+      [],
+      [],
       [
         "fm.wp062"
       ],
@@ -882,12 +805,8 @@
     "x": 4540,
     "y": 640,
     "wires": [
-      [
-        "fm.wp0007"
-      ],
-      [
-        "fm.wp0008"
-      ],
+      [],
+      [],
       [
         "fm.wp063"
       ],
