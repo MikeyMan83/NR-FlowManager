@@ -1,3 +1,10 @@
+## [0.3.2] - 2026-12-10
+
+### Fixed (live-found on Michael's first 0.3.1 check)
+
+- **The HeishaMoNR registry line no longer reports `check failed (HTTP 404)`**: Ed's repo publishes no `version.json` (it ships `flows (X.Y.Z stable).json` files instead - the reason the fm.wp cluster always had a repo-scan fallback). The check's version phase now falls back to scanning the repo root via the contents API and reading the version from those file names, the same source the fm.wp cluster's repo scan reads from the regular HTML page. Only a 404 triggers the scan; other errors (500, rate limit) still fail fast, and a failed or empty scan is reported per line (`check failed (repo scan HTTP 403)` / `check failed (no version.json and no "flows (X.Y.Z stable).json" in the repo root)`) without aborting the run.
+- Test-fixture lesson applied: the check simulation now mocks HeishaMoNR's repo as it really is (version.json 404 + a repo-root listing), not as the happy path wished it were - the old fixture served a version.json that does not exist, which is exactly why this gap reached live.
+
 ## [0.3.1] - 2026-12-10
 
 ### Changed

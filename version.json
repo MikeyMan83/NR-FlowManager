@@ -1,4 +1,4 @@
 {
-  "version": "0.3.1",
-  "notes": "One-tap HeishaMoNR update: [Update HeishaMoNR] now does its own fresh version check inside the same press (check + download + deploy, the Somfy/Climate button pattern) - no [Check HeishaMoNR] first, no 1-hour freshness window. fm.wp0019/fm.wp001a gained a download output wired into the merge machine; the check button stays read-only status. Retry messages (401/409) no longer ask for a check press."
+  "version": "0.3.2",
+  "notes": "Check fix (live-found): a registry flow whose repo has no version.json (Ed's HeishaMoNR) no longer reports \"check failed (HTTP 404)\" - the check now falls back to scanning the repo root via the contents API for \"flows (X.Y.Z stable).json\", the same source the fm.wp cluster's repo scan uses. Non-404 errors still fail fast without a scan."
 }
