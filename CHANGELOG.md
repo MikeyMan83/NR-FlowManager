@@ -1,3 +1,18 @@
+## [0.4.0] - 2026-12-11
+
+### Added
+
+- **The old WP Update tab can now be removed from the manager itself** (Michael: "i think we can remove the heishamonnr tab fully now?"), as a gated two-press machine in Backup & admin, mirroring the Restore backup precedent:
+  - **[Remove old WP tab]** (arm) is read-only: one GET /flows, then classifyWpTab checks (1) exactly one tab named `WP Update` (case-insensitive, refuse on 0 or >1), (2) ownership: every node on the tab must have a `wpu*` id (editor group/junction nodes exempt as structural), (3) an entanglement gate: if any surviving node's JSON quotes a removed id, the removal is refused and nothing changes - over-eager by design, it never deletes on doubt. Clean result: "Old "WP Update" tab verified clean: N nodes", state armed.
+  - **[Confirm removal]** re-fetches the live flows, re-runs all gates on the fresh set, stores an `FM_rmSnapshot` of the removed nodes plus an `FM_rmPending` marker in the flow file store BEFORE the POST, then deploys the deletion atomically (live rev + full/v2 headers, the self-update contract). 409 rev-conflict: "press [Remove old WP tab] again"; the arm press stays valid until the tab changes.
+  - **Boot verdict**: if the restart swallows the POST response, fm.verfn reads `FM_rmPending` and reports "Old "WP Update" tab removed (N nodes). Reload the dashboard if it is open.` - same belt as the self-update.
+  - Guards: while a removal is in flight, check/self-update/arm presses are blocked ("Removal verification in progress...`), and the rm handler clears an orphaned self-deploy phase, so the two machines can never interleave their POSTs.
+- Safety nets: the deleted set is snapshotted in the flow file store (`FM_rmSnapshot`), and the HeishamonNR-update-tab repo keeps `update-tab.json` 4.12.15 (all 100 nodes `wpu*`) re-importable in the editor as the ultimate fallback.
+
+### Changed
+
+- fm.tab.0001 info: v0.3.3 -> v0.4.0, the "until removal" sentence replaced with the removal-capability description (91 -> 93 nodes: two buttons, no check/update/backup logic changes).
+
 ## [0.3.3] - 2026-12-10
 
 ### Changed (Michael's UI review: "half of it is redundant, the other half looks shitty ui")

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// NR-FlowManager check simulation - v0.3.3
+// NR-FlowManager check simulation - v0.4.0
 // End-to-end walks against a mocked HTTP layer:
 //  A-E: the full [Check all flows] run (registry -> version.json per flow, with
 //      the repo-root scan fallback for repos without version.json -> read-only
@@ -38,14 +38,15 @@ const live = { flows: [
     { id: '743a62898f598be4', type: 'tab', info: 'NR-Somfy - Somfy Tahoma APIs tab, v0.7.19. Self-update.' },
     { id: 'clu0002', type: 'inject', props: [{ p: 'payload', v: '0.6.10' }] },
     { id: 'habridge.tab.0001', type: 'tab', info: 'HA Bridge v1.5.2 (see version.json / CHANGELOG.md)' },
-    { id: 'fm.tab.0001', type: 'tab', info: 'NR-FlowManager - Flow manager, v0.3.3.' }
+    { id: 'fm.tab.0001', type: 'tab', info: 'NR-FlowManager - Flow manager, v0.4.0.' }
 ], rev: 7 };
 
 // A scripted run: press `payload`, then answer each issued request via `handlers`
 // ({ url substring -> {code, payload} | 'ERR' } | a function(msg) -> resp).
 function run(ctx, envVars, handlers, payload) {
     const log = [];
-    let r = brainFn({ payload: payload || 'check' }, mkEnv(envVars), ctx, {}, ctx.flow);
+    // payload: a button string, or a full msg object (the removal buttons carry a topic)
+    let r = brainFn(typeof payload === 'object' && payload !== null ? payload : { payload: payload || 'check' }, mkEnv(envVars), ctx, {}, ctx.flow);
     for (let hop = 0; hop < 30; hop++) {
         if (!r[0]) break;
         const m = r[0];
@@ -71,7 +72,7 @@ function run(ctx, envVars, handlers, payload) {
 // via the contents API instead of failing the line (the fixture-lesson: mock
 // the repo as it really is, not as the happy path wishes it were).
 let ctx = mkCtx();
-const remotes = { 'NR-Somfy': '0.7.19', 'NR-Climate': '0.6.11', 'HeishamonNR-ha-bridge': '1.5.2', 'NR-FlowManager': '0.3.3' };
+const remotes = { 'NR-Somfy': '0.7.19', 'NR-Climate': '0.6.11', 'HeishamonNR-ha-bridge': '1.5.2', 'NR-FlowManager': '0.4.0' };
 const handlers = {};
 handlers['NR-FlowManager/contents/flows.json'] = { code: 200, payload: JSON.parse(gh(REG)) };
 Object.keys(remotes).forEach(repo => handlers[repo + '/contents/version.json'] = { code: 200, payload: JSON.parse(gh({ version: remotes[repo] })) });
@@ -95,7 +96,7 @@ check(r[1].payload === '0.7.19 · up to date', 'A: somfy line');
 check(r[2].payload === '0.6.11 · UPDATE AVAILABLE', 'A: climate line');
 check(r[3].payload === '1.5.2 · up to date', 'A: bridge line');
 check(r[4].payload === '26.5.1 · not found in live flows', 'A: HeishaMoNR line');
-check(r[5].payload === '0.3.3 · up to date', 'A: manager line (own marker)');
+check(r[5].payload === '0.4.0 · up to date', 'A: manager line (own marker)');
 check(r[6].payload.startsWith('Checked 5 flow(s): 1 update(s) available'), 'A: summary');
 check(/ · checked \d{1,2}-\d{1,2} \d{2}:\d{2}\.$/.test(r[6].payload), 'A: status ends with the checked-stamp');
 check(ctx.flow._file.FM_lastCheck.status.startsWith('Checked 5 flow(s): 1 update(s) available'), 'A: persisted');
@@ -164,7 +165,7 @@ check(i2.r[6].payload.startsWith('Checked 5 flow(s): 1 update(s) available, 1 ch
 
 // ---------- scenario F: [Update manager] self-update end-to-end ----------
 ctx = mkCtx();
-// an OLD manager (v0.1.2) is live; the repo offers v0.3.3 (the real TAB file)
+// an OLD manager (v0.1.2) is live; the repo offers v0.4.0 (the real TAB file)
 const liveF = { flows: [
     { id: '743a62898f598be4', type: 'tab', info: 'NR-Somfy, v0.7.19' },
     { id: 'clu0002', type: 'inject', props: [{ p: 'payload', v: '0.6.14' }] },
@@ -176,7 +177,7 @@ const liveF = { flows: [
 const paletteTypes = Array.from(new Set(TAB.map(n => n.type)));
 const handlersF = {
     '/flows': { code: 200, payload: liveF },
-    'NR-FlowManager/contents/version.json': { code: 200, payload: JSON.parse(gh({ version: '0.3.3' })) },
+    'NR-FlowManager/contents/version.json': { code: 200, payload: JSON.parse(gh({ version: '0.4.0' })) },
     'NR-FlowManager/contents/flow-manager-tab.json': { code: 200, payload: JSON.parse(gh(TAB)) },
     '/nodes': { code: 200, payload: [{ types: paletteTypes }] }
 };
@@ -195,22 +196,65 @@ check(fBody.flows.filter(n => /^fm\./.test(String(n.id))).length === TAB.length,
 check(fBody.flows.filter(n => !/^fm\./.test(String(n.id))).length === 2, 'F: non-fm live nodes preserved');
 check(ctx.flow._file.FM_selfSnapshot && ctx.flow._file.FM_selfSnapshot.version === '0.1.2' && ctx.flow._file.FM_selfSnapshot.flows.length === 4, 'F: pre-deploy snapshot of the old fm nodes (incl. fm.wp0010)');
 check(ctx.flow._file.FM_selfPending === null, 'F: pending marker cleared after the 200 response');
-check(f.r[5].payload === '0.3.3 · deployed', 'F: fm line deployed');
-check(f.r[6].payload.includes('updated to v0.3.3'), 'F: status confirms v0.3.3');
+check(f.r[5].payload === '0.4.0 · deployed', 'F: fm line deployed');
+check(f.r[6].payload.includes('updated to v0.4.0'), 'F: status confirms v0.4.0');
 
 // ---------- scenario G: self-update with no newer version ----------
 ctx = mkCtx();
 const handlersG = {
     '/flows': { code: 200, payload: { flows: live.flows, rev: 7 } },
-    'NR-FlowManager/contents/version.json': { code: 200, payload: JSON.parse(gh({ version: '0.3.3' })) }
+    'NR-FlowManager/contents/version.json': { code: 200, payload: JSON.parse(gh({ version: '0.4.0' })) }
 };
 const g = run(ctx, {}, handlersG, 'selfupdate');
 check(g.log.length === 2, 'G: 2 calls only (flows + version.json), got ' + g.log.length);
 check(!g.log.some(c => c.method === 'POST'), 'G: no POST when up to date');
-check(g.r[5].payload === '0.3.3 · up to date', 'G: fm line up to date');
-check(g.r[6].payload === 'Flow manager v0.3.3 is up to date.', 'G: status up to date');
+check(g.r[5].payload === '0.4.0 · up to date', 'G: fm line up to date');
+check(g.r[6].payload === 'Flow manager v0.4.0 is up to date.', 'G: status up to date');
 check(ctx._mem.st.self === null, 'G: state cleared');
 
+// ---------- scenario J: remove the old WP Update tab (arm -> confirm -> POST; v0.4.0) ----------
+ctx = mkCtx();
+const wpTabLiveJ = { flows: live.flows.concat([
+    { id: 'wpu-tab-0001', type: 'tab', label: 'WP Update' },
+    { id: 'wpu0010', type: 'function', z: 'wpu-tab-0001' },
+    { id: 'wpu-ui-tab', type: 'ui_tab', name: 'WP Update' },
+    { id: 'wpu-ui-grp', type: 'ui_group', name: 'Update', tab: 'wpu-ui-tab' },
+    { id: 'wpu0001', type: 'ui_button', z: 'wpu-tab-0001', group: 'wpu-ui-grp' }
+]), rev: 61 };
+const handlersJ = { '/flows': { code: 200, payload: wpTabLiveJ } };
+let j = run(ctx, {}, handlersJ, { payload: 'rmwp', topic: 'arm' });
+check(j.log.length === 1 && j.log[0].method === 'GET', 'J: arm = one read-only GET /flows');
+check(j.r[6].payload.startsWith('Old "WP Update" tab verified clean: 5 nodes'), 'J: arm verdict (tab + 2 nodes + ui_tab + group)');
+// manual hop-through so the transient states are captured before the 200 clears
+// them (marker written pre-POST, the deploy-sent report) - in the live runtime
+// the restart usually swallows the 200, which is what FM_rmPending + the
+// fm.verfn boot verdict are for
+let jr = brainFn({ payload: 'rmwp', topic: 'confirm' }, mkEnv({}), ctx, {}, ctx.flow);
+check(jr[0] && jr[0].method === 'GET', 'J: confirm starts with a fresh GET /flows');
+jr = brainFn({ statusCode: 200, payload: wpTabLiveJ }, mkEnv({}), ctx, {}, ctx.flow);
+check(jr[0] && jr[0].method === 'POST' && jr[0].url === 'http://127.0.0.1:1880/flows', 'J: confirm re-verifies, then POSTs the deletion');
+check(jr[0].headers['Node-RED-Deployment-Type'] === 'full' && jr[0].headers['Node-RED-API-Version'] === 'v2', 'J: removal POST is a rev-carrying full deploy');
+const jBody = JSON.parse(jr[0].payload);
+check(jBody.rev === 61, 'J: POST carries the live rev (61)');
+check(!jBody.flows.some(n => /^wpu/i.test(String(n && n.id))), 'J: no wpu node survives the POST');
+check(jBody.flows.some(n => n && n.id === 'fm.tab.0001') && jBody.flows.some(n => n && n.id === 'clu0002'), 'J: the manager and the other flows survive');
+check(ctx.flow._file.FM_rmSnapshot && ctx.flow._file.FM_rmSnapshot.flows.length === 5, 'J: snapshot of the removed set stored before the POST (5 nodes)');
+check(ctx.flow._file.FM_rmPending && ctx.flow._file.FM_rmPending.count === 5, 'J: in-flight marker written before the POST');
+check(jr[6] && String(jr[6].payload).startsWith('Removal deploy sent (5 nodes)'), 'J: deploy-sent report');
+jr = brainFn({ statusCode: 200, payload: '' }, mkEnv({}), ctx, {}, ctx.flow);
+check(jr[6] && jr[6].payload === 'Old WP Update tab removed (5 nodes). Reload the dashboard if it is open.', 'J: deploy 200 -> removed report');
+check(ctx.flow._file.FM_rmPending === null && ctx._mem.st.rm === null, 'J: marker + state cleared after 200');
+
+// ---------- scenario K: the removal refuses an entangled tab (no POST) ----------
+ctx = mkCtx();
+const entangledLive = { flows: wpTabLiveJ.flows.map(n => n.id === 'clu0002' ? Object.assign({}, n, { wires: [['wpu0010']] }) : n), rev: 62 };
+const handlersK = { '/flows': { code: 200, payload: entangledLive } };
+const k = run(ctx, {}, handlersK, { payload: 'rmwp', topic: 'arm' });
+check(k.log.length === 1 && k.log[0].method === 'GET', 'K: one GET only');
+check(k.r[6].payload.startsWith('Removal refused: node wpu0010 is referenced from outside the tab'), 'K: entanglement refusal names the node');
+check(!k.log.some(c2 => c2.method === 'POST'), 'K: nothing is ever POSTed');
+
+
 // ---------- report ----------
-console.log('\nNR-FlowManager check simulation v0.3.3: ' + pass + ' pass, ' + failCnt + ' fail');
+console.log('\nNR-FlowManager check simulation v0.4.0: ' + pass + ' pass, ' + failCnt + ' fail');
 if (failCnt) { fails.forEach(f => console.log('  FAIL: ' + f)); process.exit(1); }

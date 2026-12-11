@@ -1,4 +1,4 @@
 {
-  "version": "0.3.3",
-  "notes": "UI cleanup (Michael's review): the duplicate HeishaMoNR card is gone - [Check HeishaMoNR], Installed and Available removed ([Check all flows] owns check status; the Flows row has the one-tap [Update HeishaMoNR]). The fm.wp machine's reports (update / backup / restore) land on one full-width 'Machine log' line under Status. Backup & admin is full-width with two widgets per row. No logic changes: the check, one-tap update, backup and restore machines are untouched."
+  "version": "0.4.0",
+  "notes": "Phase-3 removal test case: the old WP Update tab can now be removed from the manager itself. [Remove old WP tab] verifies read-only that the tab is fully self-contained (exact tab-name match, wpu* id ownership, entanglement gate: any reference from another flow refuses the removal), [Confirm removal] re-verifies against the fresh flows, stores an FM_rmSnapshot and deploys the deletion atomically (rev + full deploy, the self-update contract; boot verdict when the restart swallows the response). The tab stays the rollback path until you actually confirm - nothing is deleted by the arm press."
 }
