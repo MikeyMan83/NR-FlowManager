@@ -1,3 +1,17 @@
+## [0.5.0] - 2026-12-11
+
+### Added
+
+- **General removal: every flow row gets a trashcan** (Michael's phase-3 plan: "maybe with a trashcan logo"): arm (read-only) fetches the registry + the live flows, resolves the row's marker to its tab (all marker kinds incl. the changelog-node scan + fallback chain), verifies self-containment and reports counters: "Somfy update" verified clean: 5 node(s) to remove (1 tab, 1 dashboard group(s)). The manager row gets NO trashcan (it cannot remove its own tab); fm.* nodes on a target tab refuse; two registry entries claiming the same tab refuse; config nodes outside the tab are reported and left in place.
+- **Named tangles instead of blind refusal** (Michael: "maybe report the tangles"): if anything outside references the removal set, the refusal names the blockers: Removal refused: 1 tangle(s): Update Somfy (fm.btn.upd.somfy) -> somfyupd.brain - untangle first. Over-eager by design: refuse, never delete.
+- **[Confirm removal] is shared**: it snapshots + deploys the deletion for whatever is armed (a trashcan or the old WP tab), re-verifying against the fresh registry + flows first. FM_rmSnapshot + FM_rmPending boot verdict unchanged.
+- **Self-update counter**: the update verdict (deploy response + boot verdict) now reports "N of M nodes changed". The HeishaMoNR apply machine already reported new/updated/removed/unchanged since the v0.3.0 port.
+
+### Changed
+
+- The old WP Update tab rides through the same machine (classifyTarget kind 'wp': exact name match + wpu* ownership gate, identical buttons). Arm/removed messages unified across kinds: "WP Update" verified clean: ..., "WP Update" removed (N nodes).
+- Layout: rows are [Update X] (w5) + trashcan (w2) + status (w5); the manager row keeps [Update manager] + status. 93 -> 97 nodes, no check/update/backup logic changes.
+
 ## [0.4.0] - 2026-12-11
 
 ### Added

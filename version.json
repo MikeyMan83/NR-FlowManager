@@ -1,4 +1,4 @@
 {
-  "version": "0.4.0",
-  "notes": "Phase-3 removal test case: the old WP Update tab can now be removed from the manager itself. [Remove old WP tab] verifies read-only that the tab is fully self-contained (exact tab-name match, wpu* id ownership, entanglement gate: any reference from another flow refuses the removal), [Confirm removal] re-verifies against the fresh flows, stores an FM_rmSnapshot and deploys the deletion atomically (rev + full deploy, the self-update contract; boot verdict when the restart swallows the response). The tab stays the rollback path until you actually confirm - nothing is deleted by the arm press."
+  "version": "0.5.0",
+  "notes": "Phase-3 general removal: every flow row gets a trashcan. Arm (read-only) resolves the registry marker to the live tab, verifies self-containment and reports counters (tab, nodes, dashboard groups) plus named tangles if anything outside references the tab; [Confirm removal] is shared and snapshots + deploys the deletion for whatever is armed (FM_rmSnapshot + FM_rmPending boot verdict). The old WP Update tab rides through the same machine ([Remove old WP tab]); the self-update verdict now also reports how many nodes changed."
 }
