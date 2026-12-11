@@ -1,3 +1,15 @@
+## [0.5.7] - 2026-12-11
+
+### Added
+
+- **[Reset stuck machines]: a never-guarded escape hatch** (Michael, live 0.5.4 class: 'It can never happen all buttons are locked. There needs to be a workaround on screen at all times.'). New fm.btn.reset in Backup & admin (order 10, w6, wires to fm.brain payload 'reset'), placed BEFORE the guards so it works in any state, including the deadlock where check/self/install/removal all refuse. It clears st.check / st.self / st.inst / st.rm and reports which machines were cleared; nothing is deployed. The FM_*Pending markers survive (the boot verdict still fires after the restart it belongs to), and an in-flight HTTP response arriving after the reset lands as harmless noise - the machine state that would advance it is gone. Status: 'Machines reset (check, removal cleared). Nothing was deployed - press [Check all flows] to refresh the report.' / 'Nothing to reset - no machine was in progress.'
+
+### Changed
+
+- **The four delegating rows are state-aware** (Michael: 'still shows update for the installed flows, while there is no update'): fm.btn.upd.somfy / .climate / .bridge / .wptab (static ui_buttons labeled Update) are replaced by fm.tpl.upd.somfy / .climate / .bridge / .wptab templates in the same slots (orders 3/6/9/12, w4, same wires to each flow's own updater). Label from the row line the machines already produce: **Update** on 'UPDATE AVAILABLE', **Re-install** on 'up to date' / '(newer than', neutral 'Update / re-install' otherwise (also 'not found in live flows' / 'check failed'; a true Install button there is v0.6.0 scope). fm.brain out1-4 and fm.verfn out0-3 dual-wire to the line text + the template (the v0.5.5 FM-row pattern).
+- **True re-install on the HeishaMoNR row**: the one-tap apply (fm.wp0019, and the repo-scan fallback fm.wp001a) proceeds on a same-version press - 'Already on <v> - re-applying from GitHub anyway (one tap; the deploy report follows).' - mirroring NR-Somfy 0.7.20 and NR-Climate 0.6.16, which already force-redeploy on an update press (source-verified this build; the earlier assumption that all four updaters short-circuit was wrong). A check press stays read-only ('Up to date (<v>).').
+- **HA bridge v1.5.3 rides this release**: the bridge row can only honestly read Re-install once the bridge's own updater re-applies on a same-version press (the v1.5.2 brain short-circuited 'Up to date (x).'). Separate push in HeishamonNR-ha-bridge; the bridge row shows Re-install only when the live bridge already runs 1.5.3+.
+
 ## [0.5.6] - 2026-12-11
 
 ### Fixed

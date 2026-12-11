@@ -1,4 +1,4 @@
 {
-  "version": "0.5.6",
-  "notes": "Fixes the stuck-removal incident (Michael, live 0.5.4: 'Removal verification in progress' guarded every button until a Node-RED restart): a network error during a removal chain now routes to the removal machine's own fail path and clears the state instead of falling through to the check-fail handler, and an orphaned removal deploy phase is cleared by any press (the FM_rmPending marker and fm.verfn boot verdict carry the outcome, mirroring the self-update orphan fix)."
+  "version": "0.5.7",
+  "notes": "Michael's live 0.5.4 lockup class (every button refused until a Node-RED restart) gets an on-screen escape hatch: a never-guarded [Reset stuck machines] button in Backup & admin clears any in-progress check / self-update / install / removal state (nothing is deployed; the pending boot verdict still fires). The four delegating rows (Somfy, Climate, HA bridge, HeishaMoNR) become state-aware templates: Update when a newer version is available, Re-install when up to date - honest everywhere now, because the HeishaMoNR one-tap apply and the HA bridge updater (v1.5.3) force-redeploy on a same-version press, like NR-Somfy and NR-Climate already did. A check press stays read-only."
 }

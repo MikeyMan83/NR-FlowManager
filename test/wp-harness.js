@@ -209,9 +209,15 @@ section('T5 fm.wp0019 version compare + allowlist + unknown-cur');
   out = c.run('fm.wp0019', { statusCode: 200, payload: { version: '26.6.0', flowUrl: FQ }, _cur: '26.5.1', _phase: 'apply', _base: 'http://127.0.0.1:1880' });
   ok(out[4] && out[4]._phase === 'apply' && out[4]._base === 'http://127.0.0.1:1880' && out[4].url.startsWith(FQ) && /\?cb=\d+$/.test(out[4].url) && out[4].method === 'GET', 'apply + newer -> download msg on out5 (ONE tap)', out[4] && out[4].url);
   ok(out[1].payload === '26.6.0 (update!)' && /Updating: 26\.5\.1 -> 26\.6\.0/.test(out[2].payload) && !/press \[Update HeishaMoNR\]/.test(out[2].payload), 'apply toast says "Updating", not "press the button"', [out[1].payload, out[2] && out[2].payload]);
+  // v0.5.7: an apply press on the same version is a true re-install (the
+  // state-aware row button reads Re-install when the line says up to date)
   c = mk();
-  out = c.run('fm.wp0019', { statusCode: 200, payload: { version: '26.5.1', flowUrl: 'https://raw.githubusercontent.com/edterbak/HeishaMoNR/main/flows%20(26.5.1%20stable).json' }, _cur: '26.5.1', _phase: 'apply' });
-  ok(out[4] === null && out[2] && /Up to date \(26\.5\.1\)\./.test(out[2].payload), 'apply + same version -> "Up to date.", no download');
+  out = c.run('fm.wp0019', { statusCode: 200, payload: { version: '26.5.1', flowUrl: 'https://raw.githubusercontent.com/edterbak/HeishaMoNR/main/flows%20(26.5.1%20stable).json' }, _cur: '26.5.1', _phase: 'apply', _base: 'http://127.0.0.1:1880' });
+  ok(out[4] && out[4]._phase === 'apply' && out[4]._base === 'http://127.0.0.1:1880' && out[4].url.startsWith('https://raw.githubusercontent.com/edterbak/HeishaMoNR/main/flows%20(26.5.1%20stable).json') && /\?cb=\d+$/.test(out[4].url) && out[4].method === 'GET', 'v0.5.7: apply + same version -> re-apply download on out5 (Re-install = forced redeploy)', out[4] && out[4].url);
+  ok(out[2] && out[2].payload === 'Already on 26.5.1 - re-applying from GitHub anyway (one tap; the deploy report follows).', 'v0.5.7: apply + same version toast says re-applying', out[2] && out[2].payload);
+  c = mk();
+  out = c.run('fm.wp0019', { statusCode: 200, payload: { version: '26.5.1', flowUrl: 'https://raw.githubusercontent.com/edterbak/HeishaMoNR/main/flows%20(26.5.1%20stable).json' }, _cur: '26.5.1', _phase: 'check' });
+  ok(out[4] === null && out[2] && out[2].payload === 'Up to date (26.5.1).', 'check + same version stays read-only ("Up to date.", no download)');
   c = mk();
   out = c.run('fm.wp0019', { statusCode: 200, payload: { version: '26.6.0', flowUrl: FQ }, _cur: '26.5.1', _phase: 'check' });
   ok(out[4] === null, 'CHECK phase never downloads (out5 idle)');
@@ -241,6 +247,14 @@ section('T6 fm.wp001a repo-scan (filename regex incl. real root file)');
   const c4 = makeCtx(); c4.stores.default.WPU = { currentVersion: '26.4.1' };
   const out4 = c4.run('fm.wp001a', { statusCode: 200, payload: html, _phase: 'check' });
   ok(out4[3] === null, 'check + repo-scan never downloads');
+  // v0.5.7: same-version apply through the repo scan is a re-apply too
+  const c3s = makeCtx(); c3s.stores.default.WPU = { currentVersion: '26.5.1' };
+  const out3s = c3s.run('fm.wp001a', { statusCode: 200, payload: html, _phase: 'apply', _base: 'http://127.0.0.1:1880' });
+  ok(out3s[3] && out3s[3]._phase === 'apply' && out3s[3].url.startsWith('https://raw.githubusercontent.com/edterbak/HeishaMoNR/main/flows%20(26.5.1%20stable).json') && /\?cb=\d+$/.test(out3s[3].url), 'v0.5.7: apply + repo-scan + same version -> re-apply download on out4', out3s[3] && out3s[3].url);
+  ok(out3s[2] && out3s[2].payload === 'Already on 26.5.1 - re-applying from GitHub anyway (one tap, via repo scan; the deploy report follows).', 'v0.5.7: repo-scan re-apply toast names the scan', out3s[2] && out3s[2].payload);
+  const c4s = makeCtx(); c4s.stores.default.WPU = { currentVersion: '26.5.1' };
+  const out4s = c4s.run('fm.wp001a', { statusCode: 200, payload: html, _phase: 'check' });
+  ok(out4s[3] === null && out4s[2] && out4s[2].payload === 'Up to date (26.5.1).', 'check + repo-scan + same version stays read-only');
 }
 
 // ---------------- T10: download integrity ----------------
