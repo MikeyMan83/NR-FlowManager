@@ -1,3 +1,10 @@
+## [0.5.4] - 2026-12-11
+
+### Changed
+
+- **Second press of the same trashcan confirms the removal** (Michael, live-testing the WP row trashcan: "There is no confirm button. But 'press trashcan again' is what you mean? Bit inconsistent."): the [Confirm removal] button lives in Backup & admin, off-screen from the row you armed. Pressing the same row trashcan again now rides the confirm chain (fresh registry + live re-verify, snapshot, atomic deploy); the same rule applies to a second [Remove old WP tab] press. A different trashcan still re-arms its own target, and [Confirm removal] in Backup & admin stays as the shared alternative. The arm verdict now names the confirming press per target kind ("Press the trashcan on its row again (or [Confirm removal] in Backup & admin) to delete it (a snapshot is stored first)"; "[Remove old WP tab]" for the wp kind). Tooltips updated to match.
+- **The arm verdict counts distinct dashboard groups** (found via Michael's live arm report): it said "18 dashboard group(s)" for the WP update tab because it counted group references (18 widgets live in groups), not groups. The tab has 2 groups; the count is now distinct.
+
 ## [0.5.3] - 2026-12-11
 
 ### Changed

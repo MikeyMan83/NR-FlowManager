@@ -1,4 +1,4 @@
 {
-  "version": "0.5.3",
-  "notes": "The WP row button is now state-aware (Michael: the button saying Update when there is no update does not make sense): a template button (DB1 labels are static) that reads the WP line status - Install when the tab is not in the live flows, Update when the repo has a newer version, Re-install when it is up to date. A press always restores the repo version, so the up-to-date short-circuit is gone: Re-install redeploys the tab (0 of N nodes changed when the live set already matches; also the repair path). Verdicts say re-installed when the installed and repo versions match. No changes to the other five rows or their machines."
+  "version": "0.5.4",
+  "notes": "Confirming a removal is now one press away (Michael, live-testing the WP row trashcan: 'There is no confirm button. But press trashcan again is what you mean? Bit inconsistent.'): pressing the SAME trashcan (or [Remove old WP tab]) again confirms the armed removal - the [Confirm removal] button in Backup & admin stays as the shared alternative, and the arm verdict says which press confirms, per target kind. Also fixed: the arm verdict counted dashboard groups per widget reference (the live WP tab reported 18); it now counts DISTINCT groups (the WP tab has 2)."
 }
