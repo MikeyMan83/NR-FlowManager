@@ -1,3 +1,14 @@
+## [0.5.2] - 2026-12-11
+
+### Added
+
+- **The WP update tab is back as a 6th line** (Michael: "Why is wp update tab not mentioned anymore? Should be a separate line for now so we can test install and removal. Please put back."): a new registry entry "WP update tab" (MikeyMan83/HeishamonNR-update-tab) with a tab-field marker on the wpu-tab-0001 tab node's version field and a field-version fallback (wpu00c2 payload), so the line reads the installed version straight off the tab node. The check reports 6 lines now; the dashboard gets a full 6th row (name+status w6 + [Update] w4 + trashcan w2), the manager row shifts down, status to order 19, Machine log to 20. 97 -> 100 nodes.
+- **Dual-use [Update] on the WP row** (v0.6.0's install machine pulled forward for this one own repo, by Michael's explicit choice): one tap installs the tab when it is absent, updates it when it is present. Same deploy discipline as the self-update: read-only GET /flows first (fresh rev + installed version + FM_instSnapshot of the live wpu set), version.json compare, download + validate update-tab.json (wpu* ids only, unique, the wpu-tab-0001 tab named "WP Update" carrying the remote version), palette pre-flight, FM_instPending written BEFORE the POST, atomic full/v2 deploy with the live rev. Up-to-date short-circuits without a POST; 409 tells you to press again. fm.verfn turns the marker into a boot verdict ("WP update tab installed at vX (from vY): N of M nodes changed") when the restart swallows the response.
+- **Trashcan on the WP row too**: both removal paths coexist (row trashcan + the [Remove old WP tab] pair in Backup & admin) with the shared arm/confirm state, so the full install + removal testcase is mobile-capable.
+
+### Changed
+
+- fm.brain grows to 8 outputs (6 lines + status) and fm.verfn to 7; MAX_LINES 5 -> 6. Install presses and check/self-update/removal presses block each other while in progress. No changes to the other five rows or their machines.
 ## [0.5.1] - 2026-12-11
 
 ### Changed

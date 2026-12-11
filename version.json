@@ -1,4 +1,4 @@
 {
-  "version": "0.5.1",
-  "notes": "Layout cleanup after the live 0.5.0 review: every flow row now reads [name + status] (w6) first, then [Update] (w4), then the trashcan (w2); all five update buttons drop the flow name (tooltips keep it); the manager row aligns on the same columns with its trashcan slot empty. Layout-only: no machine logic, message or wiring changes."
+  "version": "0.5.2",
+  "notes": "The WP update tab is back as a 6th line (Michael: it should stay visible so install and removal can be tested). Registry entry with a tab-field marker on the live tab node's version field (field-version boot-inject fallback). Its [Update] button is dual-use: installs the old WP Update tab when absent, updates it when present (one tap, own repo; wpu-only validation, palette pre-flight, FM_instSnapshot + FM_instPending, atomic full deploy). A trashcan rides the row through the same removal machine as [Remove old WP tab]. No changes to the other five rows or their machines."
 }

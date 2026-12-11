@@ -1,5 +1,5 @@
 {
-  "comment": "NR-FlowManager registry (v0.2.0). Entries = the flows this manager watches; the ENTRY ORDER is the display order (entry i reports on status line i; fm.brain MAX_LINES = 5). 'marker' tells the check how to read the INSTALLED version from the live flows (read-only GET /flows): tab-info = the /v(d+.d+.d+)/ in the node's info field; tab-field = a literal field on the tab node (an editor Deploy may strip unregistered fields, hence the fallback chain); field-version = the version inside a plain registered field's text (e.g. an inject payload 'Running tab version 4.12.15.'); changelog-node = the Version X.Y.Z in the 'Line - Changelog' node's format field (Ed's HeishaMoNR package; renamed-node fallback via /changelog/i); inject-payload = the v of the payload prop in an inject node's props array. A 'fallback' marker is tried when the primary yields nothing. The last entry is the manager itself (this repo; the [Update manager] button self-updates it). Removing an entry removes its line from the check; phase 3 will add trust/removal metadata per flow. The HeishaMoNR entry's marker.id is a backward-compat dummy: fm <= 0.2.2 validation requires an id on every marker, while the changelog-node kind ignores the id entirely (it scans live flows by node name).",
+  "comment": "NR-FlowManager registry (v0.2.0). Entries = the flows this manager watches; the ENTRY ORDER is the display order (entry i reports on status line i; fm.brain MAX_LINES = 6). 'marker' tells the check how to read the INSTALLED version from the live flows (read-only GET /flows): tab-info = the /v(d+.d+.d+)/ in the node's info field; tab-field = a literal field on the tab node (an editor Deploy may strip unregistered fields, hence the fallback chain); field-version = the version inside a plain registered field's text (e.g. an inject payload 'Running tab version 4.12.15.'); changelog-node = the Version X.Y.Z in the 'Line - Changelog' node's format field (Ed's HeishaMoNR package; renamed-node fallback via /changelog/i); inject-payload = the v of the payload prop in an inject node's props array. A 'fallback' marker is tried when the primary yields nothing. The last entry is the manager itself (this repo; the [Update manager] button self-updates it). Removing an entry removes its line from the check; phase 3 will add trust/removal metadata per flow. The HeishaMoNR entry's marker.id is a backward-compat dummy: fm <= 0.2.2 validation requires an id on every marker, while the changelog-node kind ignores the id entirely (it scans live flows by node name).",
   "flows": [
     {
       "name": "Somfy update",
@@ -31,6 +31,20 @@
       "marker": {
         "kind": "changelog-node",
         "id": "line-changelog"
+      }
+    },
+    {
+      "name": "WP update tab",
+      "repo": "MikeyMan83/HeishamonNR-update-tab",
+      "marker": {
+        "kind": "tab-field",
+        "id": "wpu-tab-0001",
+        "field": "version",
+        "fallback": {
+          "kind": "field-version",
+          "id": "wpu00c2",
+          "field": "payload"
+        }
       }
     },
     {
