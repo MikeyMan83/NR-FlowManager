@@ -1,3 +1,11 @@
+## [0.5.9] - 2026-12-11
+### Added
+- Machine history window (the flow-log pattern from the HeishaMoNR system tab): the "Machine log" slot is now a persistent, timestamped history of the last 20 events from every machine on the tab - check, self-update, install, removal, HeishaMoNR one-tap, backup, restore - plus the boot verdicts, newest first, surviving restarts (FM_log, flow 'file' store).
+- fm.log (event collector) and fm.tpl.log (scrollable history display); fed by fm.brain status, fm.verfn verdicts, fm.wp075 messages and fm.wp0040 errors.
+### Changed
+- fm.wp0009 (the single-line "Machine log" ui_text, an absorbed WP-tab node) is replaced by fm.tpl.log; the fm.wp cluster is otherwise untouched.
+- Progress chatter (status lines ending in "...") is not logged; guards, verdicts, refusals and summaries are. fm.verfn marks its boot status restore with replay:true so a restart does not duplicate the last report.
+
 ## [0.5.8] - 2026-12-11
 
 ### Fixed
