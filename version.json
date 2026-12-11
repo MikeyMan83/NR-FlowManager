@@ -1,4 +1,4 @@
 {
-  "version": "0.5.0",
-  "notes": "Phase-3 general removal: every flow row gets a trashcan. Arm (read-only) resolves the registry marker to the live tab, verifies self-containment and reports counters (tab, nodes, dashboard groups) plus named tangles if anything outside references the tab; [Confirm removal] is shared and snapshots + deploys the deletion for whatever is armed (FM_rmSnapshot + FM_rmPending boot verdict). The old WP Update tab rides through the same machine ([Remove old WP tab]); the self-update verdict now also reports how many nodes changed."
+  "version": "0.5.1",
+  "notes": "Layout cleanup after the live 0.5.0 review: every flow row now reads [name + status] (w6) first, then [Update] (w4), then the trashcan (w2); all five update buttons drop the flow name (tooltips keep it); the manager row aligns on the same columns with its trashcan slot empty. Layout-only: no machine logic, message or wiring changes."
 }

@@ -1,3 +1,12 @@
+## [0.5.1] - 2026-12-11
+
+### Changed
+
+- **Layout cleanup after Michael's live 0.5.0 review** (three points: "Layout not consistent", "Flow name on the button a bit obsolete", "Column 3 can go to first column"):
+  - Every flow row now reads [name + status] (w6) first, then [Update] (w4), then the trashcan (w2); the manager row uses the same columns with its trashcan slot empty, so all rows align (the 0.5.0 manager row had w6/w6 and no third column).
+  - All five update buttons drop the flow name and just say [Update] (the name sits right next to them; tooltips keep the full context).
+- Layout-only: no machine logic, message or wiring changes; machine messages keep the [Update manager] / [Update HeishaMoNR] shorthand on purpose (Michael's call: buttons short, messages keep long names). 97 nodes unchanged.
+
 ## [0.5.0] - 2026-12-11
 
 ### Added
