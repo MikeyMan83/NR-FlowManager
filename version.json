@@ -1,4 +1,4 @@
 {
-  "version": "0.5.4",
-  "notes": "Confirming a removal is now one press away (Michael, live-testing the WP row trashcan: 'There is no confirm button. But press trashcan again is what you mean? Bit inconsistent.'): pressing the SAME trashcan (or [Remove old WP tab]) again confirms the armed removal - the [Confirm removal] button in Backup & admin stays as the shared alternative, and the arm verdict says which press confirms, per target kind. Also fixed: the arm verdict counted dashboard groups per widget reference (the live WP tab reported 18); it now counts DISTINCT groups (the WP tab has 2)."
+  "version": "0.5.5",
+  "notes": "The state-aware pattern now covers the manager row (Michael, live 0.5.4: 'Update when there's no update available (should be re-install)'): the FM row button is a template (Update when the repo is ahead, Re-install when it is up to date) and the self-update short-circuit is gone - a press always restores the repo version, with re-installed verdicts when the versions match; a live manager ahead of the repo still refuses to downgrade. Also fixed: removing the WP update tab now flips its line to 'not found in live flows' immediately (deploy response + boot verdict), so the row button reads INSTALL instead of the stale RE-INSTALL until the next check."
 }

@@ -1,3 +1,11 @@
+## [0.5.5] - 2026-12-11
+
+### Changed
+
+- **The Flow manager row is state-aware too** (Michael, live 0.5.4: "Update when there's no update available (should be re-install)"): fm.btn.updfm (static ui_button) is replaced by fm.tpl.upd.fm, same slot (order 18, w4), deriving its label from the FM line the machines already produce: **Update** when the line says "UPDATE AVAILABLE", **Re-install** when it says "up to date" (also "(newer than", "deployed", "re-installed"). Neutral "Update / re-install" before any check; transient machine texts keep the last label. fm.brain out6 and fm.verfn out5 dual-wire to the line text + the template.
+- **A manager press always restores the repo version**: the self-update up-to-date short-circuit ("Flow manager vX is up to date.", no POST) is gone, mirroring the v0.5.3 WP-row semantics. Re-install = forced redeploy of the repo tab (changed = 0 of N when the live set already matches; the repair path), Update = the normal ride. Verdicts say "re-installed at vX" when the installed and repo versions match (deploy response + fm.verfn boot verdict via FM_selfPending; FM line reads "vX · re-installed"). A live manager AHEAD of the repo still refuses to downgrade. Guard/409 messages say "press the Flow manager row button again" (the label varies now, no [Update manager] shorthand).
+- **Removing the WP update tab flips its line immediately** (the second half of Michael's report): the removal deploy response AND the fm.verfn boot verdict now rewrite the WP line to "<version> · not found in live flows" (version parsed off the stale persisted line when possible) and persist it into FM_lastCheck, so the state-aware row button reads **INSTALL** right after a removal instead of replaying the stale "up to date" text as RE-INSTALL until the next check.
+
 ## [0.5.4] - 2026-12-11
 
 ### Changed
