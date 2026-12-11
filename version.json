@@ -1,4 +1,4 @@
 {
-  "version": "0.5.9",
-  "notes": "Machine history window (Michael's request, the flow-log pattern from Ed's HeishaMoNR system tab): the Machine log slot now shows a timestamped, persisted history of the last 20 events from every machine on the tab - check, self-update, install, removal, HeishaMoNR one-tap, backup, restore - plus the boot verdicts, newest first, surviving restarts (FM_log, flow 'file' store). Progress chatter (status lines ending in '...') is filtered; the boot restore is marked replay so it does not duplicate the last report. New nodes fm.log (collector) and fm.tpl.log (scrollable display); fm.wp0009 (the old single-line Machine log) is replaced, the fm.wp cluster is otherwise untouched."
+  "version": "0.5.10",
+  "notes": "Michael's live review of 0.5.9: the single-line Machine log is back in its Flows slot (the latest fm.wp message, exactly as before 0.5.9); the persistent history window moves to its own 'Machine history' group at the very bottom of the tab, below Backup & admin; and it gains a [Download logs] button - a client-side text download straight from the browser window, so no http-in endpoint, token or fm.wp download chain is involved. The history itself is unchanged: last 20 events, timestamped, newest first, surviving redeploys and restarts."
 }

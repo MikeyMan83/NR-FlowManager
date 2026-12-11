@@ -1,3 +1,11 @@
+## [0.5.10] - 2026-12-11
+### Added
+- [Download logs] button in the history window: a client-side text download (machine-log-<date>.txt) straight from the browser - the history is already rendered there, so no server endpoint, token or fm.wp download chain is involved (deliberately NOT mirroring the WP-tab download machinery).
+- 'Machine history' group (fm.grp.log) at the very bottom of the tab, below Backup & admin; the window is taller there (h8, internal scroll).
+### Changed
+- The single-line Machine log (fm.wp0009) is back in its Flows slot, fed by fm.wp075/fm.wp0040 exactly as before v0.5.9 - the latest fm.wp message at a glance; the full history stays in fm.log + the bottom window.
+- fm.tpl.log moved from the Flows group (order 20) to fm.grp.log (order 1).
+
 ## [0.5.9] - 2026-12-11
 ### Added
 - Machine history window (the flow-log pattern from the HeishaMoNR system tab): the "Machine log" slot is now a persistent, timestamped history of the last 20 events from every machine on the tab - check, self-update, install, removal, HeishaMoNR one-tap, backup, restore - plus the boot verdicts, newest first, surviving restarts (FM_log, flow 'file' store).

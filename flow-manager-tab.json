@@ -4,7 +4,7 @@
     "type": "tab",
     "label": "Flow manager",
     "disabled": false,
-    "info": "NR-FlowManager (github.com/MikeyMan83/NR-FlowManager) - Flow manager, v0.5.9. Watches the flows in the registry (flows.json in this repo): [Check all flows] fetches each flow's version.json from GitHub and reads the installed versions from the live flows via ONE read-only GET /flows. The per-flow [Update ...] buttons drive each flow's own updater with its own button message. v0.3.0 absorbed the WP update tab's machine: the fm.wp* cluster on this tab updates Ed's HeishaMoNR flow package (since v0.3.1 [Update HeishaMoNR] is ONE tap: fresh check + download + deploy; since v0.3.3 its reports land on the Machine log line) and carries the global-context backup/restore chain ([Back up settings] / [Restore backup] / [Download flows]); v0.4.0 owned the old WP Update tab removal; v0.5.0 generalizes it: every flow row has a trashcan that verifies its tab read-only (marker-resolved tab, self-containment, named tangles on refusal) and [Confirm removal] snapshots and deploys the deletion for whatever is armed. v0.5.2 puts the old WP Update tab back as a 6th line (tab-field marker on its tab version field): its [Update] button is dual-use - installs the tab when absent, updates it when present (one tap, own repo; wpu-only validation + palette pre-flight + snapshot + atomic deploy) - and its trashcan rides the same removal machine. v0.5.3 makes that button state-aware (a template button, because DB1 button labels are static): Install when the tab is not in the live flows, Update when the repo is ahead, Re-install when it is up to date (a press then redeploys the repo version). v0.5.4 makes confirming local: pressing the same trashcan (or [Remove old WP tab]) again confirms the armed removal ([Confirm removal] in Backup & admin stays as the shared alternative), and the arm verdict counts distinct dashboard groups. v0.5.5 extends the state-aware pattern to the manager row (Update / Re-install; a press always restores the repo version) and flips the WP line on removal so the row button reads Install right after a removal. v0.5.6 hardens the removal machine: a network error mid-chain now clears the machine state instead of leaving every button guarded until a restart, and a stuck deploy phase is treated as an orphan that any press clears (the marker and boot verdict carry the outcome). v0.5.7 adds a never-guarded [Reset stuck machines] button (Backup & admin) that clears any in-progress machine state, so all buttons can never be locked at once, and makes the four delegating rows state-aware (Update / Re-install; a same-version press re-applies - the bridge since its own v1.5.3). v0.5.8 treats a stuck install deploy phase as an orphan that any press clears (the install/deploy restart swallows its response; FM_instPending + the boot verdict carry the outcome) and shortens the absent-flow line to \"not installed\". v0.5.9 turns the Machine log slot into a persistent history window: the last 20 events from every machine on this tab (check, self-update, install, removal, HeishaMoNR one-tap, backup, restore) plus the boot verdicts, timestamped and newest first, surviving restarts (the flow-log pattern from the HeishaMoNR system tab; progress chatter is not logged). [Update manager] self-updates this tab from the repo (validate + palette pre-flight + snapshot + atomic POST /flows, WP-tab pattern). Env: FM_ADMIN_BASE (default http://127.0.0.1:1880); FM_ADMIN_USER / FM_ADMIN_PASS only when adminAuth is enabled.",
+    "info": "NR-FlowManager (github.com/MikeyMan83/NR-FlowManager) - Flow manager, v0.5.10. Watches the flows in the registry (flows.json in this repo): [Check all flows] fetches each flow's version.json from GitHub and reads the installed versions from the live flows via ONE read-only GET /flows. The per-flow [Update ...] buttons drive each flow's own updater with its own button message. v0.3.0 absorbed the WP update tab's machine: the fm.wp* cluster on this tab updates Ed's HeishaMoNR flow package (since v0.3.1 [Update HeishaMoNR] is ONE tap: fresh check + download + deploy; since v0.3.3 its reports land on the Machine log line) and carries the global-context backup/restore chain ([Back up settings] / [Restore backup] / [Download flows]); v0.4.0 owned the old WP Update tab removal; v0.5.0 generalizes it: every flow row has a trashcan that verifies its tab read-only (marker-resolved tab, self-containment, named tangles on refusal) and [Confirm removal] snapshots and deploys the deletion for whatever is armed. v0.5.2 puts the old WP Update tab back as a 6th line (tab-field marker on its tab version field): its [Update] button is dual-use - installs the tab when absent, updates it when present (one tap, own repo; wpu-only validation + palette pre-flight + snapshot + atomic deploy) - and its trashcan rides the same removal machine. v0.5.3 makes that button state-aware (a template button, because DB1 button labels are static): Install when the tab is not in the live flows, Update when the repo is ahead, Re-install when it is up to date (a press then redeploys the repo version). v0.5.4 makes confirming local: pressing the same trashcan (or [Remove old WP tab]) again confirms the armed removal ([Confirm removal] in Backup & admin stays as the shared alternative), and the arm verdict counts distinct dashboard groups. v0.5.5 extends the state-aware pattern to the manager row (Update / Re-install; a press always restores the repo version) and flips the WP line on removal so the row button reads Install right after a removal. v0.5.6 hardens the removal machine: a network error mid-chain now clears the machine state instead of leaving every button guarded until a restart, and a stuck deploy phase is treated as an orphan that any press clears (the marker and boot verdict carry the outcome). v0.5.7 adds a never-guarded [Reset stuck machines] button (Backup & admin) that clears any in-progress machine state, so all buttons can never be locked at once, and makes the four delegating rows state-aware (Update / Re-install; a same-version press re-applies - the bridge since its own v1.5.3). v0.5.8 treats a stuck install deploy phase as an orphan that any press clears (the install/deploy restart swallows its response; FM_instPending + the boot verdict carry the outcome) and shortens the absent-flow line to \"not installed\". v0.5.9 turns the Machine log slot into a persistent history window: the last 20 events from every machine on this tab (check, self-update, install, removal, HeishaMoNR one-tap, backup, restore) plus the boot verdicts, timestamped and newest first, surviving restarts (the flow-log pattern from the HeishaMoNR system tab; progress chatter is not logged). v0.5.10 splits the two logs again (Michael's live review): the single-line Machine log is back in its Flows slot (the latest fm.wp message), the history window moves to its own group at the very bottom - below Backup & admin - and gains a client-side [Download logs] button (the history is already in the browser; no server endpoint, token or download chain). [Update manager] self-updates this tab from the repo (validate + palette pre-flight + snapshot + atomic POST /flows, WP-tab pattern). Env: FM_ADMIN_BASE (default http://127.0.0.1:1880); FM_ADMIN_USER / FM_ADMIN_PASS only when adminAuth is enabled.",
     "env": []
   },
   {
@@ -311,6 +311,22 @@
     "layout": "col-left"
   },
   {
+    "id": "fm.wp0009",
+    "type": "ui_text",
+    "z": "fm.tab.0001",
+    "name": "Flow status",
+    "group": "fm.grp.flows",
+    "order": 20,
+    "width": 12,
+    "height": 2,
+    "label": "Machine log",
+    "format": "{{msg.payload}}",
+    "layout": "col-left",
+    "x": 1660,
+    "y": 400,
+    "wires": []
+  },
+  {
     "id": "fm.toast",
     "type": "ui_toast",
     "z": "fm.tab.0001",
@@ -328,11 +344,11 @@
     "z": "fm.tab.0001",
     "name": "Machine log (history)",
     "label": "Machine log",
-    "group": "fm.grp.flows",
-    "order": 20,
+    "group": "fm.grp.log",
+    "order": 1,
     "width": 12,
-    "height": 4,
-    "format": "<div class=\"fm-log\" title=\"Machine history (v0.5.9): the last 20 events from every machine on this tab - check, self-update, install, removal, HeishaMoNR one-tap, backup, restore - plus the boot verdicts. Timestamped, newest first, persisted across restarts.\">\n    <div class=\"fm-log-line\" ng-repeat=\"l in lines track by $index\">{{l}}</div>\n    <div class=\"fm-log-line fm-log-empty\" ng-if=\"!lines.length\">No events yet.</div>\n</div>\n<style>.fm-log{max-height:170px;overflow-y:auto;font-size:13px;line-height:1.4;}.fm-log-line{white-space:pre-wrap;word-break:break-word;border-bottom:1px dotted rgba(128,128,128,.25);padding:1px 0;}</style>\n<script>\n(function(scope) {\n    scope.lines = [];\n    scope.$watch('msg', function(msg) {\n        if (!msg || typeof msg.payload !== 'string') return;\n        scope.lines = msg.payload.split('\\n');\n    });\n})(scope);\n</script>\n",
+    "height": 8,
+    "format": "<div class=\"fm-log-head\">\n    <md-button class=\"fm-log-dl\" ng-click=\"dl()\" title=\"Download the machine history as a text file - straight from this browser window, no server roundtrip (v0.5.10).\">Download logs</md-button>\n</div>\n<div class=\"fm-log\" title=\"Machine history (v0.5.10): the last 20 events from every machine on this tab - check, self-update, install, removal, HeishaMoNR one-tap, backup, restore - plus the boot verdicts. Timestamped, newest first, persisted across redeploys and restarts (the single-line Machine log above shows the latest fm.wp message).\">\n    <div class=\"fm-log-line\" ng-repeat=\"l in lines track by $index\">{{l}}</div>\n    <div class=\"fm-log-line fm-log-empty\" ng-if=\"!lines.length\">No events yet.</div>\n</div>\n<style>.fm-log{max-height:320px;overflow-y:auto;font-size:13px;line-height:1.4;}.fm-log-line{white-space:pre-wrap;word-break:break-word;border-bottom:1px dotted rgba(128,128,128,.25);padding:1px 0;}.fm-log-head{display:flex;justify-content:flex-end;margin:0 0 4px 0;}.fm-log-dl{min-height:26px;height:26px;line-height:26px;font-size:12px;margin:0 !important;min-width:0;}</style>\n<script>\n(function(scope) {\n    scope.lines = [];\n    scope.$watch('msg', function(msg) {\n        if (!msg || typeof msg.payload !== 'string') return;\n        scope.lines = msg.payload.split('\\n');\n    });\n    // v0.5.10: client-side download - the history is already in this browser,\n    // so no http-in endpoint, token or fm.wp download-chain is needed.\n    scope.dl = function() {\n        var d = new Date();\n        var pad = function(n) { return (n < 10 ? '0' : '') + n; };\n        var txt = 'NR-FlowManager machine history (last ' + scope.lines.length + ' events, newest first)' + '\\n\\n' + scope.lines.join('\\n');\n        var a = document.createElement('a');\n        a.href = URL.createObjectURL(new Blob([txt], { type: 'text/plain' }));\n        a.download = 'machine-log-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.txt';\n        document.body.appendChild(a);\n        a.click();\n        a.remove();\n        setTimeout(function() { URL.revokeObjectURL(a.href); }, 1000);\n    };\n})(scope);\n</script>\n",
     "templateScope": "local",
     "fwdInMessages": false,
     "storeOutMessages": true,
@@ -488,6 +504,14 @@
     "name": "Backup & admin",
     "tab": "fm.page",
     "order": 3,
+    "width": 12
+  },
+  {
+    "id": "fm.grp.log",
+    "type": "ui_group",
+    "name": "Machine history",
+    "tab": "fm.page",
+    "order": 4,
     "width": 12
   },
   {
@@ -1131,6 +1155,7 @@
     "y": 160,
     "wires": [
       [
+        "fm.wp0009",
         "fm.log"
       ],
       [
@@ -1666,6 +1691,7 @@
     "wires": [
       [
         "fm.wp0035",
+        "fm.wp0009",
         "fm.log"
       ]
     ]
