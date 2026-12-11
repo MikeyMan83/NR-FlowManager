@@ -1,4 +1,4 @@
 {
-  "version": "0.5.5",
-  "notes": "The state-aware pattern now covers the manager row (Michael, live 0.5.4: 'Update when there's no update available (should be re-install)'): the FM row button is a template (Update when the repo is ahead, Re-install when it is up to date) and the self-update short-circuit is gone - a press always restores the repo version, with re-installed verdicts when the versions match; a live manager ahead of the repo still refuses to downgrade. Also fixed: removing the WP update tab now flips its line to 'not found in live flows' immediately (deploy response + boot verdict), so the row button reads INSTALL instead of the stale RE-INSTALL until the next check."
+  "version": "0.5.6",
+  "notes": "Fixes the stuck-removal incident (Michael, live 0.5.4: 'Removal verification in progress' guarded every button until a Node-RED restart): a network error during a removal chain now routes to the removal machine's own fail path and clears the state instead of falling through to the check-fail handler, and an orphaned removal deploy phase is cleared by any press (the FM_rmPending marker and fm.verfn boot verdict carry the outcome, mirroring the self-update orphan fix)."
 }

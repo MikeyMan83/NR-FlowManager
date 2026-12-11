@@ -1,3 +1,10 @@
+## [0.5.6] - 2026-12-11
+
+### Fixed
+
+- **A removal chain that dies on a network error no longer blocks the whole manager** (Michael's live incident on 0.5.4: 'Removal verification in progress' stuck on the status line, every press refused until a Node-RED restart). Network errors (fm.catch) during a removal phase now route to the removal machine's own fail path (rmFail), which clears the state and reports 'Removal refused: network error (rm:<phase>): ... Nothing changed.' Previously the error fell through to the check-fail handler, which left st.rm.phase armed forever and guarded all four machines ([Check all flows], the Flow manager row button, every trashcan, the WP row button). An armed-but-idle removal (no phase) still ignores stray errors.
+- **A stuck removal deploy phase is treated as an orphan**: every press (check / Flow manager row / WP row / a fresh removal press) clears it and proceeds, mirroring the 0.5.4 self-update orphan fix - the deploy POST response was swallowed by the restart it caused, and FM_rmPending + fm.verfn carry the verdict, so clearing loses nothing.
+
 ## [0.5.5] - 2026-12-11
 
 ### Changed

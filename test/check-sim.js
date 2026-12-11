@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// NR-FlowManager check simulation - v0.5.5
+// NR-FlowManager check simulation - v0.5.6
 // End-to-end walks against a mocked HTTP layer:
 //  A-E: the full [Check all flows] run (registry -> version.json per flow, with
 //      the repo-root scan fallback for repos without version.json -> read-only
@@ -41,7 +41,7 @@ const live = { flows: [
     { id: 'clu0002', type: 'inject', props: [{ p: 'payload', v: '0.6.10' }] },
     { id: 'habridge.tab.0001', type: 'tab', info: 'HA Bridge v1.5.2 (see version.json / CHANGELOG.md)' },
     { id: 'wpu-tab-0001', type: 'tab', label: 'WP Update', version: '4.12.15' },
-    { id: 'fm.tab.0001', type: 'tab', info: 'NR-FlowManager - Flow manager, v0.5.5.' }
+    { id: 'fm.tab.0001', type: 'tab', info: 'NR-FlowManager - Flow manager, v0.5.6.' }
 ], rev: 7 };
 
 // A scripted run: press `payload`, then answer each issued request via `handlers`
@@ -75,7 +75,7 @@ function run(ctx, envVars, handlers, payload) {
 // via the contents API instead of failing the line (the fixture-lesson: mock
 // the repo as it really is, not as the happy path wishes it were).
 let ctx = mkCtx();
-const remotes = { 'NR-Somfy': '0.7.19', 'NR-Climate': '0.6.11', 'HeishamonNR-ha-bridge': '1.5.2', 'HeishamonNR-update-tab': '4.12.15', 'NR-FlowManager': '0.5.5' };
+const remotes = { 'NR-Somfy': '0.7.19', 'NR-Climate': '0.6.11', 'HeishamonNR-ha-bridge': '1.5.2', 'HeishamonNR-update-tab': '4.12.15', 'NR-FlowManager': '0.5.6' };
 const handlers = {};
 handlers['NR-FlowManager/contents/flows.json'] = { code: 200, payload: JSON.parse(gh(REG)) };
 Object.keys(remotes).forEach(repo => handlers[repo + '/contents/version.json'] = { code: 200, payload: JSON.parse(gh({ version: remotes[repo] })) });
@@ -101,7 +101,7 @@ check(r[2].payload === '0.6.11 · UPDATE AVAILABLE', 'A: climate line');
 check(r[3].payload === '1.5.2 · up to date', 'A: bridge line');
 check(r[4].payload === '26.5.1 · not found in live flows', 'A: HeishaMoNR line');
 check(r[5].payload === '4.12.15 · up to date', 'A: WP update tab line (tab-field marker)');
-check(r[6].payload === '0.5.5 · up to date', 'A: manager line (own marker)');
+check(r[6].payload === '0.5.6 · up to date', 'A: manager line (own marker)');
 check(r[7].payload.startsWith('Checked 6 flow(s): 1 update(s) available'), 'A: summary');
 check(/ · checked \d{1,2}-\d{1,2} \d{2}:\d{2}\.$/.test(r[7].payload), 'A: status ends with the checked-stamp');
 check(ctx.flow._file.FM_lastCheck.status.startsWith('Checked 6 flow(s): 1 update(s) available'), 'A: persisted');
@@ -170,7 +170,7 @@ check(i2.r[7].payload.startsWith('Checked 6 flow(s): 1 update(s) available, 1 ch
 
 // ---------- scenario F: [Update manager] self-update end-to-end ----------
 ctx = mkCtx();
-// an OLD manager (v0.1.2) is live; the repo offers v0.5.5 (the real TAB file)
+// an OLD manager (v0.1.2) is live; the repo offers v0.5.6 (the real TAB file)
 const liveF = { flows: [
     { id: '743a62898f598be4', type: 'tab', info: 'NR-Somfy, v0.7.19' },
     { id: 'clu0002', type: 'inject', props: [{ p: 'payload', v: '0.6.14' }] },
@@ -182,7 +182,7 @@ const liveF = { flows: [
 const paletteTypes = Array.from(new Set(TAB.map(n => n.type)));
 const handlersF = {
     '/flows': { code: 200, payload: liveF },
-    'NR-FlowManager/contents/version.json': { code: 200, payload: JSON.parse(gh({ version: '0.5.5' })) },
+    'NR-FlowManager/contents/version.json': { code: 200, payload: JSON.parse(gh({ version: '0.5.6' })) },
     'NR-FlowManager/contents/flow-manager-tab.json': { code: 200, payload: JSON.parse(gh(TAB)) },
     '/nodes': { code: 200, payload: [{ types: paletteTypes }] }
 };
@@ -201,8 +201,8 @@ check(fBody.flows.filter(n => /^fm\./.test(String(n.id))).length === TAB.length,
 check(fBody.flows.filter(n => !/^fm\./.test(String(n.id))).length === 2, 'F: non-fm live nodes preserved');
 check(ctx.flow._file.FM_selfSnapshot && ctx.flow._file.FM_selfSnapshot.version === '0.1.2' && ctx.flow._file.FM_selfSnapshot.flows.length === 4, 'F: pre-deploy snapshot of the old fm nodes (incl. fm.wp0010)');
 check(ctx.flow._file.FM_selfPending === null, 'F: pending marker cleared after the 200 response');
-check(f.r[6].payload === '0.5.5 · deployed', 'F: fm line deployed');
-check(f.r[7].payload.includes('updated to v0.5.5'), 'F: status confirms v0.5.4');
+check(f.r[6].payload === '0.5.6 · deployed', 'F: fm line deployed');
+check(f.r[7].payload.includes('updated to v0.5.6'), 'F: status confirms v0.5.6');
 check(f.r[7].payload.includes('(from v0.1.2): 100 of 100 nodes changed'), 'F: verdict carries the changed counter (' + f.r[7].payload + ')');
 
 // ---------- scenario G: same version = full reinstall (v0.5.5 removed the up-to-date short-circuit) ----------
@@ -212,7 +212,7 @@ const handlersG = {
     ':1880/flows': (m) => m.method === 'GET'
         ? { code: 200, payload: { flows: live.flows, rev: 7 } }
         : (gPendingSeen = ctx.flow._file.FM_selfPending, { code: 200, payload: '' }),
-    'NR-FlowManager/contents/version.json': { code: 200, payload: JSON.parse(gh({ version: '0.5.5' })) },
+    'NR-FlowManager/contents/version.json': { code: 200, payload: JSON.parse(gh({ version: '0.5.6' })) },
     'NR-FlowManager/contents/flow-manager-tab.json': { code: 200, payload: JSON.parse(gh(TAB)) },
     '/nodes': { code: 200, payload: [{ types: paletteTypes }] }
 };
@@ -220,9 +220,9 @@ const g = run(ctx, {}, handlersG, 'selfupdate');
 check(g.log.length === 5, 'G: 5 calls (flows + version + tab + nodes + POST), got ' + g.log.length);
 check(g.log[4].method === 'POST' && g.log[4].url === 'http://127.0.0.1:1880/flows', 'G: same version still POSTs the redeploy (Re-install = forced restore)');
 check(g.log.every(c => c.method === 'GET' || c.url === 'http://127.0.0.1:1880/flows'), 'G: only the final POST writes');
-check(gPendingSeen && gPendingSeen.version === '0.5.5' && gPendingSeen.from === '0.5.5', 'G: reinstall marker written before the POST (from = same version)');
-check(g.r[6].payload === '0.5.5 · re-installed', 'G: fm line re-installed');
-check(g.r[7].payload === 'Flow manager re-installed at v0.5.5: 100 of 100 nodes changed. Reload the browser tab if it is open.', 'G: reinstall verdict (' + g.r[7].payload + ')');
+check(gPendingSeen && gPendingSeen.version === '0.5.6' && gPendingSeen.from === '0.5.6', 'G: reinstall marker written before the POST (from = same version)');
+check(g.r[6].payload === '0.5.6 · re-installed', 'G: fm line re-installed');
+check(g.r[7].payload === 'Flow manager re-installed at v0.5.6: 100 of 100 nodes changed. Reload the browser tab if it is open.', 'G: reinstall verdict (' + g.r[7].payload + ')');
 check(ctx.flow._file.FM_selfPending === null, 'G: pending marker cleared after the 200');
 check(ctx._mem.st.self === null, 'G: state cleared');
 
@@ -398,5 +398,26 @@ pr = brainFn({ statusCode: 200, payload: '' }, mkEnv({}), ctx, {}, ctx.flow);
 check(pr[7] && pr[7].payload === '"WP update tab" removed (5 nodes). Reload the dashboard if it is open.', 'P: deploy 200 -> removed report');
 check(pr[5] && pr[5].payload === 'not found in live flows', 'P: the WP line flips to not-found (the row button reads INSTALL)');
 
-console.log('\nNR-FlowManager check simulation v0.5.5: ' + pass + ' pass, ' + failCnt + ' fail');
+// ---------- scenario Q: a removal chain dies on a network error -> rmFail, and the next check just runs (v0.5.6) ----------
+ctx = mkCtx();
+const handlersQ = {
+    'NR-FlowManager/contents/flows.json': 'ERR',
+    ':1880/flows': { code: 200, payload: live }
+};
+let q = run(ctx, {}, handlersQ, { payload: 'rm', topic: 'WP update tab' });
+check(q.log.length === 1 && q.log[0].method === 'GET', 'Q: the arm press starts with the registry GET');
+check(q.r[7].payload === 'Removal refused: network error (rm:reg): connect ECONNREFUSED 127.0.0.1:1880. Nothing changed.', 'Q: the network error lands in rmFail with the phase (the 0.5.4 incident path)');
+check(!q.log.some(c => c.method === 'POST'), 'Q: no POST ever happened');
+check(ctx._mem.st.rm === null, 'Q: the removal state is cleared, nothing is stuck');
+let q2 = run(ctx, {}, handlers, 'check');
+check(q2.log.length === 9, 'Q: the follow-up check runs (9 calls) - the stuck guard is gone');
+
+// ---------- scenario R: a stuck rm deploy phase is an orphan - a check press clears it and runs (v0.5.6) ----------
+ctx = mkCtx();
+ctx._mem.st = { rm: { phase: 'deploy' } };
+let rr = run(ctx, {}, handlers, 'check');
+check(rr.log.length === 9, 'R: the rm deploy orphan does not block the check');
+check(ctx._mem.st.rm === null, 'R: the orphan is cleared');
+
+console.log('\nNR-FlowManager check simulation v0.5.6: ' + pass + ' pass, ' + failCnt + ' fail');
 if (failCnt) { fails.forEach(f => console.log('  FAIL: ' + f)); process.exit(1); }
