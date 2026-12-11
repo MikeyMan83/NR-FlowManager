@@ -1,4 +1,4 @@
 {
-  "version": "0.5.2",
-  "notes": "The WP update tab is back as a 6th line (Michael: it should stay visible so install and removal can be tested). Registry entry with a tab-field marker on the live tab node's version field (field-version boot-inject fallback). Its [Update] button is dual-use: installs the old WP Update tab when absent, updates it when present (one tap, own repo; wpu-only validation, palette pre-flight, FM_instSnapshot + FM_instPending, atomic full deploy). A trashcan rides the row through the same removal machine as [Remove old WP tab]. No changes to the other five rows or their machines."
+  "version": "0.5.3",
+  "notes": "The WP row button is now state-aware (Michael: the button saying Update when there is no update does not make sense): a template button (DB1 labels are static) that reads the WP line status - Install when the tab is not in the live flows, Update when the repo has a newer version, Re-install when it is up to date. A press always restores the repo version, so the up-to-date short-circuit is gone: Re-install redeploys the tab (0 of N nodes changed when the live set already matches; also the repair path). Verdicts say re-installed when the installed and repo versions match. No changes to the other five rows or their machines."
 }

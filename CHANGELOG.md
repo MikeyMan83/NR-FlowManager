@@ -1,3 +1,9 @@
+## [0.5.3] - 2026-12-11
+
+### Changed
+
+- **The WP row button is state-aware** (Michael, live 0.5.2 screenshot: "That the button says update when there's no update doesnt make sense... Install when not installed, update when update available and re-install when there's no update and its installed?"). DB1 button labels are static at runtime, so the row's ui_button is replaced by a template button (fm.tpl.upd.wp, same slot: order 15, w4) that derives its label from the WP line status the check machine already produces: **Install** when the line says "not found in live flows", **Update** when it says "UPDATE AVAILABLE", **Re-install** when it says "up to date" (also "newer than" and after install verdicts). Neutral "Install / update" before any check has run; transient machine texts keep the last label. It does not forward the line msgs into fm.brain (fwdInMessages false, label input only); brain out5 and verfn out4 now dual-wire to the line text + the template.
+- **A press always restores the repo version** (Michael's choice): the up-to-date short-circuit is gone. Pressing Re-install redeploys the tab (changed = 0 of N when the live set already matches; doubles as the repair path), pressing Update updates, pressing Install installs. Verdicts now say "re-installed at vX" when the installed and repo versions match (deploy response + fm.verfn boot verdict); guard/409 messages say "press the WP update tab button again" (the label varies now, so no [Update] shorthand). No changes to the other five rows or their machines.
 ## [0.5.2] - 2026-12-11
 
 ### Added
