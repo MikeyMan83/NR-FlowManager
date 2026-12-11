@@ -1,3 +1,14 @@
+## [0.5.8] - 2026-12-11
+
+### Fixed
+
+- **A stuck install deploy phase no longer blocks the manager** (Michael's live report after the 0.5.7 ride: an install + delete round on the WP row left 'Install in progress - press [Check all flows] again when it finishes.' on the status forever, so the check never ran and the Flow manager row kept replaying the stale pre-ride line '0.5.7 · UPDATE AVAILABLE', its button reading Update while already on 0.5.7). The install deploy POST response is swallowed by the restart it causes, exactly like the self-update (v0.2.2) and removal (v0.5.6) machines; FM_instPending + fm.verfn carry the verdict, so every press (check / Flow manager row / WP row / a removal press) now clears a stuck `st.inst.phase === 'deploy'` and proceeds. Other phases still guard, and the removal press handler gained the same install guard it was missing (it was the only press without one - which is why the delete round worked while the check was stuck).
+- **On 0.5.7 the escape hatch already unblocks this**: press [Reset stuck machines] once, then [Check all flows]; the report refreshes and every row reads its true state.
+
+### Changed
+
+- **The absent-flow line is shorter**: 'not found in live flows' -> 'not installed' (Michael: too long), e.g. '4.12.15 · not installed'. Rendered by the check (line()), the removal flip (fm.brain + fm.verfn) and mapped to INSTALL by the WP row template, which also still matches the pre-0.5.8 wording so a persisted stale line keeps the button honest until the next check rewrites it.
+
 ## [0.5.7] - 2026-12-11
 
 ### Added
