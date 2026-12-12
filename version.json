@@ -1,4 +1,4 @@
 {
-  "version": "0.5.11",
-  "notes": "Michael's live review of 0.5.10: the Backup & admin widgets are reordered so every confirm button sits next to its parent - Back up settings + Download flows on the first row, Restore backup + Confirm restore backup on the second, Reset stuck machines next to the Password input, and the removal pair on its own last row. Layout-only: orders and editor positions, no logic, wiring or message changes."
+  "version": "0.5.12",
+  "notes": "Michael's question on the [Remove old WP tab] button: \"why is the separate button there anyways? Removal of the repo already does that\" - correct, it dates from v0.4.0 (before the row trashcans existed) and is now retired. Every flow row's trashcan owns removal (live-proven round trip), [Confirm removal] stays as the shared confirm and now sits alone on the last row of Backup & admin. The removal machine itself is unchanged."
 }

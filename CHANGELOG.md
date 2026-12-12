@@ -1,3 +1,10 @@
+## [0.5.12] - 2026-12-12
+### Removed
+- The [Remove old WP tab] button in Backup & admin. It dated from v0.4.0, when it was the only way to remove a tab without the Node-RED editor; since v0.5.0 every flow row's trashcan owns removal, and Michael confirmed the round trip live (removed via the trashcan, re-installed with the row Install button). The arm machine's 'rmwp' brain path stays - [Confirm removal] still uses it.
+### Changed
+- [Confirm removal] moves up to the retired button's slot: last row of Backup & admin, order 9, alone. Its tooltip now points only at the trashcans.
+- Brain messages no longer mention the retired button: "not armed - press a trashcan first", "press the trashcan again" (409), and the arm verdict always says "press the trashcan on its row again".
+
 ## [0.5.11] - 2026-12-12
 ### Changed
 - Backup & admin rows reordered so every confirm button sits next to its parent (Michael's live review of 0.5.10: "the button pairs are not logical"): Back up settings + Download flows, then Restore backup + Confirm restore backup, then the three inputs with Reset stuck machines next to Password, then the removal pair (Remove old WP tab + Confirm removal) on its own last row.
