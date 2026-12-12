@@ -1,4 +1,4 @@
 {
-  "version": "0.5.10",
-  "notes": "Michael's live review of 0.5.9: the single-line Machine log is back in its Flows slot (the latest fm.wp message, exactly as before 0.5.9); the persistent history window moves to its own 'Machine history' group at the very bottom of the tab, below Backup & admin; and it gains a [Download logs] button - a client-side text download straight from the browser window, so no http-in endpoint, token or fm.wp download chain is involved. The history itself is unchanged: last 20 events, timestamped, newest first, surviving redeploys and restarts."
+  "version": "0.5.11",
+  "notes": "Michael's live review of 0.5.10: the Backup & admin widgets are reordered so every confirm button sits next to its parent - Back up settings + Download flows on the first row, Restore backup + Confirm restore backup on the second, Reset stuck machines next to the Password input, and the removal pair on its own last row. Layout-only: orders and editor positions, no logic, wiring or message changes."
 }

@@ -1,3 +1,8 @@
+## [0.5.11] - 2026-12-12
+### Changed
+- Backup & admin rows reordered so every confirm button sits next to its parent (Michael's live review of 0.5.10: "the button pairs are not logical"): Back up settings + Download flows, then Restore backup + Confirm restore backup, then the three inputs with Reset stuck machines next to Password, then the removal pair (Remove old WP tab + Confirm removal) on its own last row.
+- Layout-only release: widget orders and editor positions only, no logic, wiring or message changes.
+
 ## [0.5.10] - 2026-12-11
 ### Added
 - [Download logs] button in the history window: a client-side text download (machine-log-<date>.txt) straight from the browser - the history is already rendered there, so no server endpoint, token or fm.wp download chain is involved (deliberately NOT mirroring the WP-tab download machinery).

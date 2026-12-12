@@ -4,7 +4,7 @@
     "type": "tab",
     "label": "Flow manager",
     "disabled": false,
-    "info": "NR-FlowManager (github.com/MikeyMan83/NR-FlowManager) - Flow manager, v0.5.10. Watches the flows in the registry (flows.json in this repo): [Check all flows] fetches each flow's version.json from GitHub and reads the installed versions from the live flows via ONE read-only GET /flows. The per-flow [Update ...] buttons drive each flow's own updater with its own button message. v0.3.0 absorbed the WP update tab's machine: the fm.wp* cluster on this tab updates Ed's HeishaMoNR flow package (since v0.3.1 [Update HeishaMoNR] is ONE tap: fresh check + download + deploy; since v0.3.3 its reports land on the Machine log line) and carries the global-context backup/restore chain ([Back up settings] / [Restore backup] / [Download flows]); v0.4.0 owned the old WP Update tab removal; v0.5.0 generalizes it: every flow row has a trashcan that verifies its tab read-only (marker-resolved tab, self-containment, named tangles on refusal) and [Confirm removal] snapshots and deploys the deletion for whatever is armed. v0.5.2 puts the old WP Update tab back as a 6th line (tab-field marker on its tab version field): its [Update] button is dual-use - installs the tab when absent, updates it when present (one tap, own repo; wpu-only validation + palette pre-flight + snapshot + atomic deploy) - and its trashcan rides the same removal machine. v0.5.3 makes that button state-aware (a template button, because DB1 button labels are static): Install when the tab is not in the live flows, Update when the repo is ahead, Re-install when it is up to date (a press then redeploys the repo version). v0.5.4 makes confirming local: pressing the same trashcan (or [Remove old WP tab]) again confirms the armed removal ([Confirm removal] in Backup & admin stays as the shared alternative), and the arm verdict counts distinct dashboard groups. v0.5.5 extends the state-aware pattern to the manager row (Update / Re-install; a press always restores the repo version) and flips the WP line on removal so the row button reads Install right after a removal. v0.5.6 hardens the removal machine: a network error mid-chain now clears the machine state instead of leaving every button guarded until a restart, and a stuck deploy phase is treated as an orphan that any press clears (the marker and boot verdict carry the outcome). v0.5.7 adds a never-guarded [Reset stuck machines] button (Backup & admin) that clears any in-progress machine state, so all buttons can never be locked at once, and makes the four delegating rows state-aware (Update / Re-install; a same-version press re-applies - the bridge since its own v1.5.3). v0.5.8 treats a stuck install deploy phase as an orphan that any press clears (the install/deploy restart swallows its response; FM_instPending + the boot verdict carry the outcome) and shortens the absent-flow line to \"not installed\". v0.5.9 turns the Machine log slot into a persistent history window: the last 20 events from every machine on this tab (check, self-update, install, removal, HeishaMoNR one-tap, backup, restore) plus the boot verdicts, timestamped and newest first, surviving restarts (the flow-log pattern from the HeishaMoNR system tab; progress chatter is not logged). v0.5.10 splits the two logs again (Michael's live review): the single-line Machine log is back in its Flows slot (the latest fm.wp message), the history window moves to its own group at the very bottom - below Backup & admin - and gains a client-side [Download logs] button (the history is already in the browser; no server endpoint, token or download chain). [Update manager] self-updates this tab from the repo (validate + palette pre-flight + snapshot + atomic POST /flows, WP-tab pattern). Env: FM_ADMIN_BASE (default http://127.0.0.1:1880); FM_ADMIN_USER / FM_ADMIN_PASS only when adminAuth is enabled.",
+    "info": "NR-FlowManager (github.com/MikeyMan83/NR-FlowManager) - Flow manager, v0.5.11. Watches the flows in the registry (flows.json in this repo): [Check all flows] fetches each flow's version.json from GitHub and reads the installed versions from the live flows via ONE read-only GET /flows. The per-flow [Update ...] buttons drive each flow's own updater with its own button message. v0.3.0 absorbed the WP update tab's machine: the fm.wp* cluster on this tab updates Ed's HeishaMoNR flow package (since v0.3.1 [Update HeishaMoNR] is ONE tap: fresh check + download + deploy; since v0.3.3 its reports land on the Machine log line) and carries the global-context backup/restore chain ([Back up settings] / [Restore backup] / [Download flows]); v0.4.0 owned the old WP Update tab removal; v0.5.0 generalizes it: every flow row has a trashcan that verifies its tab read-only (marker-resolved tab, self-containment, named tangles on refusal) and [Confirm removal] snapshots and deploys the deletion for whatever is armed. v0.5.2 puts the old WP Update tab back as a 6th line (tab-field marker on its tab version field): its [Update] button is dual-use - installs the tab when absent, updates it when present (one tap, own repo; wpu-only validation + palette pre-flight + snapshot + atomic deploy) - and its trashcan rides the same removal machine. v0.5.3 makes that button state-aware (a template button, because DB1 button labels are static): Install when the tab is not in the live flows, Update when the repo is ahead, Re-install when it is up to date (a press then redeploys the repo version). v0.5.4 makes confirming local: pressing the same trashcan (or [Remove old WP tab]) again confirms the armed removal ([Confirm removal] in Backup & admin stays as the shared alternative), and the arm verdict counts distinct dashboard groups. v0.5.5 extends the state-aware pattern to the manager row (Update / Re-install; a press always restores the repo version) and flips the WP line on removal so the row button reads Install right after a removal. v0.5.6 hardens the removal machine: a network error mid-chain now clears the machine state instead of leaving every button guarded until a restart, and a stuck deploy phase is treated as an orphan that any press clears (the marker and boot verdict carry the outcome). v0.5.7 adds a never-guarded [Reset stuck machines] button (Backup & admin) that clears any in-progress machine state, so all buttons can never be locked at once, and makes the four delegating rows state-aware (Update / Re-install; a same-version press re-applies - the bridge since its own v1.5.3). v0.5.8 treats a stuck install deploy phase as an orphan that any press clears (the install/deploy restart swallows its response; FM_instPending + the boot verdict carry the outcome) and shortens the absent-flow line to \"not installed\". v0.5.9 turns the Machine log slot into a persistent history window: the last 20 events from every machine on this tab (check, self-update, install, removal, HeishaMoNR one-tap, backup, restore) plus the boot verdicts, timestamped and newest first, surviving restarts (the flow-log pattern from the HeishaMoNR system tab; progress chatter is not logged). v0.5.10 splits the two logs again (Michael's live review): the single-line Machine log is back in its Flows slot (the latest fm.wp message), the history window moves to its own group at the very bottom - below Backup & admin - and gains a client-side [Download logs] button (the history is already in the browser;  v0.5.11 pairs every confirm button with its parent in Backup & admin (Michael's live review): Back up settings + Download flows on the first row, Restore backup + Confirm restore backup on the second, [Reset stuck machines] next to the Password input, and the removal pair (Remove old WP tab + Confirm removal) on its own last row. [Update manager] [Update manager] self-updates this tab from the repo (validate + palette pre-flight + snapshot + atomic POST /flows, WP-tab pattern). Env: FM_ADMIN_BASE (default http://127.0.0.1:1880); FM_ADMIN_USER / FM_ADMIN_PASS only when adminAuth is enabled.",
     "env": []
   },
   {
@@ -1191,14 +1191,14 @@
     "z": "fm.tab.0001",
     "name": "Restore backup",
     "x": 2300,
-    "y": 240,
+    "y": 320,
     "wires": [
       [
         "fm.wp0050"
       ]
     ],
     "group": "fm.grp.backup",
-    "order": 2,
+    "order": 3,
     "width": 6,
     "height": 1,
     "passthru": false,
@@ -1219,14 +1219,14 @@
     "z": "fm.tab.0001",
     "name": "Confirm restore backup",
     "x": 2300,
-    "y": 320,
+    "y": 400,
     "wires": [
       [
         "fm.wp0053"
       ]
     ],
     "group": "fm.grp.backup",
-    "order": 3,
+    "order": 4,
     "width": 6,
     "height": 1,
     "passthru": false,
@@ -1719,14 +1719,14 @@
     "z": "fm.tab.0001",
     "name": "Download flows",
     "x": 2300,
-    "y": 400,
+    "y": 240,
     "wires": [
       [
         "fm.wp0010"
       ]
     ],
     "group": "fm.grp.backup",
-    "order": 4,
+    "order": 2,
     "width": 6,
     "height": 1,
     "passthru": false,
@@ -1827,7 +1827,7 @@
     "type": "ui_button",
     "z": "fm.tab.0001",
     "group": "fm.grp.backup",
-    "order": 8,
+    "order": 9,
     "width": 6,
     "height": 1,
     "label": "Remove old WP tab",
@@ -1837,7 +1837,7 @@
     "payloadType": "str",
     "tooltip": "Verifies the old WP Update tab first (read-only). Press it again to confirm the deletion, or use [Confirm removal] in Backup & admin.",
     "x": 2300,
-    "y": 960,
+    "y": 1040,
     "wires": [
       [
         "fm.brain"
@@ -1849,7 +1849,7 @@
     "type": "ui_button",
     "z": "fm.tab.0001",
     "group": "fm.grp.backup",
-    "order": 9,
+    "order": 10,
     "width": 6,
     "height": 1,
     "label": "Confirm removal",
@@ -1859,7 +1859,7 @@
     "payloadType": "str",
     "tooltip": "Deletes the armed, verified tab (full deploy): the old WP Update tab or the flow whose trashcan you pressed. A snapshot is stored in the flow file store first; the repo keeps the tab file as the ultimate fallback.",
     "x": 2300,
-    "y": 1040,
+    "y": 1120,
     "wires": [
       [
         "fm.brain"
@@ -1871,7 +1871,7 @@
     "type": "ui_button",
     "z": "fm.tab.0001",
     "group": "fm.grp.backup",
-    "order": 10,
+    "order": 8,
     "width": 6,
     "height": 1,
     "label": "Reset stuck machines",
@@ -1881,7 +1881,7 @@
     "payloadType": "str",
     "tooltip": "Never guarded (v0.5.7): clears any in-progress check / self-update / install / removal state, so no button can stay refused after it. Nothing is deployed; a pending boot verdict still fires after its restart. Press [Check all flows] afterwards to refresh the report.",
     "x": 2300,
-    "y": 1200,
+    "y": 960,
     "wires": [
       [
         "fm.brain"
