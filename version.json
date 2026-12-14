@@ -1,4 +1,4 @@
 {
-  "version": "0.5.12",
-  "notes": "Michael's question on the [Remove old WP tab] button: \"why is the separate button there anyways? Removal of the repo already does that\" - correct, it dates from v0.4.0 (before the row trashcans existed) and is now retired. Every flow row's trashcan owns removal (live-proven round trip), [Confirm removal] stays as the shared confirm and now sits alone on the last row of Backup & admin. The removal machine itself is unchanged."
+  "version": "0.5.13",
+  "notes": "Michael's follow-up on the confirm buttons: \"Confirm tab removal is obsolete as confirmed multiple times now?\" - correct. Since v0.5.4 pressing the same trashcan again confirms the armed removal, every removal starts at a row trashcan, and the round trip is live-proven. [Confirm removal] is retired; Backup & admin now ends with [Reset stuck machines]. The removal machine itself (verify-first, snapshot, atomic deploy) is unchanged."
 }

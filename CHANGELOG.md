@@ -1,3 +1,10 @@
+## [0.5.13] - 2026-12-14
+### Removed
+- The [Confirm removal] button in Backup & admin. Since v0.5.4 the same trashcan that armed a removal confirms it on its second press, every removal starts at a row trashcan, and the round trip is live-proven. The old v0.4.0 two-button pattern (arm + shared confirm) is now fully retired; Backup & admin ends with [Reset stuck machines].
+### Changed
+- Trashcan tooltips and the arm verdict no longer mention the shared confirm: "press it again to confirm the deletion (a snapshot is stored first)" / "Press the trashcan on its row again to delete it".
+- The removal machine is unchanged: verify-first arm, fresh re-verification + snapshot + atomic deploy on confirm.
+
 ## [0.5.12] - 2026-12-12
 ### Removed
 - The [Remove old WP tab] button in Backup & admin. It dated from v0.4.0, when it was the only way to remove a tab without the Node-RED editor; since v0.5.0 every flow row's trashcan owns removal, and Michael confirmed the round trip live (removed via the trashcan, re-installed with the row Install button). The arm machine's 'rmwp' brain path stays - [Confirm removal] still uses it.
