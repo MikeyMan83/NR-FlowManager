@@ -1,41 +1,59 @@
 # NR-FlowManager
 
-A flow manager for Node-RED on its own **Flow manager** dashboard tab (`fm.*` namespace, 21 nodes). One **[Check all flows]** button shows, for every watched flow, the installed version versus the remote version plus a summary; per-flow **[Update ...]** buttons drive each flow's own updater; and **[Update manager]** self-updates the manager tab itself.
+A flow manager for Node-RED on its own **Flow manager** dashboard tab (`fm.*` namespace, 102 nodes). One **[Check all flows]** button shows, for every watched flow, the installed version versus the remote version plus a summary. Each row gets a state-aware **update button** (Update / Re-install / Install) that drives that flow's own updater, and a **🗑 trashcan** that removes the flow from the instance (arm, then press the same trashcan again to confirm). The tab also carries a **Backup & admin** group (settings backup, flow export, restore) and a persistent **machine history** with a **[Download logs]** button, and it updates itself like the flows it watches.
 
-Patterned after the self-updating tabs already running on the same instance (NR-Somfy, NR-Climate, HeishaMonNR-update-tab) and deliberately built the same way: an id-stable, merge-safe tab that no existing updater can touch.
+Patterned after the self-updating tabs already running on the same instance (NR-Somfy, NR-Climate, HeishamonNR-update-tab) and deliberately built the same way: an id-stable, merge-safe tab that no existing updater can touch.
 
 ## Why
 
-The instance already has four flows that update themselves from GitHub, each with its own check button, version field and boot logic. "Is everything current?" needs four presses on two tabs. The manager centralizes that into one press, and once installed it updates itself like the others.
+The instance has several flows that update themselves from GitHub, each with its own check button, version field and boot logic. "Is everything current?" needs a press per tab. The manager centralizes that into one press, adds removal and re-install to the same rows, and once installed it updates itself like the others.
 
 ## What it does
 
-### [Check all flows] (read-only)
+### The Flows group
+
+**[Check all flows]** (read-only):
 
 1. Fetches the registry (`flows.json` in this repo): the watched flows, each with the marker that says how to read its installed version.
 2. Fetches each flow's `version.json` from GitHub (the remote version).
 3. Makes **one read-only `GET /flows`** against the local Node-RED Admin API (loopback by default) and extracts each installed version via its marker.
-4. Reports one line per flow (`<remote> · up to date`, `<remote> · UPDATE AVAILABLE`, `<remote> · not found in live flows`, or the error), plus a summary like `Checked 5 flow(s): 1 update(s) available · checked 10-12 21:14.` (the stamp is local host time)
-5. Persists the last report in the flow context (`FM_lastCheck`, default store): it survives flow redeploys (so the dashboard restores after a self-update) but not a Node-RED restart.
+4. Reports one line per flow (`<remote> · up to date`, `<remote> · UPDATE AVAILABLE`, `<remote> · not found in live flows`, or the error), plus a summary like `Checked 6 flow(s): 1 update(s) available · checked 10-12 21:14.` (the stamp is local host time). The registry order is the display order (entry i reports on status line i; MAX_LINES = 6).
+5. Persists the last report in the flow `file` store (`FM_lastCheck`): it survives flow redeploys **and** Node-RED restarts (boot restores it).
 
 The check never POSTs to `/flows` and never deploys. Its only POST is `/auth/token`, and only if the instance enforces adminAuth.
 
-### Per-flow [Update ...] buttons
+**One row per watched flow**, each with a status line, a state-aware button and (except the manager's own row) a trashcan:
 
-Each button sends exactly the message that flow's own update button sends, wired straight into that flow's updater entry node (cross-tab wires, the proven pattern):
+| Row | Button press sends | Wired into | Button reads |
+| --- | --- | --- | --- |
+| Somfy update | `{payload:'update', topic:'somfyupd'}` | `somfyupd.brain` | Update / Re-install |
+| Climate update | `{payload:'update', topic:'update'}` | `clu0010` | Update / Re-install |
+| HA bridge | `{payload:'update', topic:'habridge'}` | `habridge.brain` | Update / Re-install |
+| HeishaMoNR | one-tap flow update | the manager's own flow-update chain | Update / Re-install (re-applies the same version too) |
+| WP update tab | `{payload:'instwp'}` | the manager's own install chain | **Install** when the tab is not in the live flows, Update / Re-install otherwise |
+| Flow manager | self-update | `fm.brain` | Update / Re-install |
 
-| Button | Message | Entry node |
-| --- | --- | --- |
-| Update Somfy | `{payload:'update', topic:'somfyupd'}` | `somfyupd.brain` |
-| Update Climate | `{payload:'update', topic:'update'}` | `clu0010` |
-| Update bridge | `{payload:'update', topic:'habridge'}` | `habridge.brain` |
-| Update WP tab | `{payload:'', topic:'selfupdate'}` | `wpu0010` |
+The button label follows the status line: **Update** when the repo has a newer version, **Re-install** when the flow is already up to date (a press then re-applies the repo version, also the repair path). The manager does not reimplement any deploy for the first four rows: every gate, freshness rule, snapshot, rollback and deploy stays inside the flow that owns it. The HeishaMoNR and WP update tab rows do have their own manager-side machinery (one-tap apply and install), reusing the WP-tab patterns.
 
-The manager does not reimplement any deploy: every gate, freshness rule, snapshot, rollback and deploy stays inside the flow that owns it. Climate's own rule applies: its updater needs a Climate check first if Node-RED just restarted (same as pressing its own button).
+**🗑 Trashcans (removal):** press the trashcan on a row to arm the removal (a snapshot is stored first), press the **same** trashcan again to confirm and delete. Removal is verify-then-strip: the flow's nodes are verified against the ownership declaration before anything is deleted. The manager's own row has no trashcan (it cannot remove itself). The separate [Remove old WP tab] / [Confirm removal] buttons of v0.4.0 were retired in v0.5.12/v0.5.13; removal is fully row-local.
 
-### [Update manager] (self-update)
+### The Backup & admin group
 
-Check-then-apply in one press, the same contract as the WP tab's [Update tab] and somfyupd.brain: read-only `GET /flows` (fresh rev + live marker) → `version.json` compare → download + validate `flow-manager-tab.json` (fm.* ids only, unique ids, `fm.tab.0001` present, info version matches) → palette pre-flight (`GET /nodes`) → pre-deploy snapshot of the old fm.* nodes (`FM_selfSnapshot`, file store) → atomic `POST /flows` with rev and `Node-RED-Deployment-Type: full`. The in-flight marker `FM_selfPending` is written before the POST; a successful deploy restarts the flows, and `fm.verfn` turns the marker into the boot verdict.
+Borrowed from the proven HeishamonNR-update-tab machinery, namespaced to this tab:
+
+- **Back up settings**: dumps the complete global context (settings like `F_RTC`/`F_CCC`/`F_SS`, but also all history: everything) to a timestamped archive plus a fixed `wp-backup-latest.json`; the tab's own state is skipped so backups never nest themselves. Download via `/fmwp/backup`, only with the one-time token from a **private** toast (visible only to the clicking client).
+- **Download flows**: fetches the complete running flow via `GET /flows` and serves it at `/fmwp/flows` with the same token protection; the dump lives only in the memory store.
+- **Restore backup** + **Confirm restore backup**: two-click restore from disk (`wp-backup-latest.json`, so it also works after a Node-RED restart). A safety copy of the current state is written first, which makes the restore itself reversible.
+- **Backup folder / User / Password (optional)**: fixed backup path (e.g. `/data` in Docker) and admin credentials; the password and tokens are session-only in the memory store, never persisted.
+- **[Reset stuck machines]**: clears the armed state of all four machines (check, self-update, install, removal) after e.g. a failed run; nothing is deployed.
+
+### Machine log and Machine history
+
+- The single-line **Machine log** (bottom of the Flows group) shows the latest machine message.
+- The **Machine history** group at the bottom of the tab shows the last 20 events from every machine (check, self-update, install, removal, HeishaMoNR one-tap, backup, restore) plus the boot verdicts, timestamped, newest first. It is persisted in the flow `file` store, so it survives redeploys **and** restarts.
+- **[Download logs]**: client-side download of the history as a dated text file (`machine-log-<yyyymmdd-hhmm>.txt`), straight from the browser window, no server roundtrip.
+
+While any machine runs, the other buttons refuse with a clear message instead of interleaving.
 
 ## Watched flows (registry)
 
@@ -44,10 +62,9 @@ Check-then-apply in one press, the same contract as the WP tab's [Update tab] an
 | Somfy update | MikeyMan83/NR-Somfy | `tab-info` on tab `743a62898f598be4` |
 | Climate update | MikeyMan83/NR-Climate | `inject-payload` on node `clu0002` |
 | HA bridge | MikeyMan83/HeishamonNR-ha-bridge | `tab-info` on tab `habridge.tab.0001` |
+| HeishaMoNR | edterbak/HeishaMoNR | `changelog-node` (the `Version X.Y.Z` in the "Line - Changelog" node's format field) |
 | WP update tab | MikeyMan83/HeishamonNR-update-tab | `tab-field` on tab `wpu-tab-0001`, fallback `field-version` on `wpu00c2.payload` |
 | Flow manager | MikeyMan83/NR-FlowManager | `tab-info` on tab `fm.tab.0001` |
-
-The registry order is the display order (entry i reports on status line i; MAX_LINES = 5; extra entries are reported in the summary as `not shown`).
 
 ### Marker kinds
 
@@ -55,6 +72,7 @@ The registry order is the display order (entry i reports on status line i; MAX_L
 - `tab-field`: a literal field (default `version`) on the named tab node.
 - `field-version`: the version inside the text of a plain registered field (e.g. an inject payload `Running tab version 4.12.15.`).
 - `inject-payload`: the `v` of the `props` payload entry of the named node.
+- `changelog-node`: the `Version X.Y.Z` in the "Line - Changelog" node's format field (Ed's HeishaMoNR package; a renamed node is found via a `/changelog/i` name match).
 
 A marker may carry a `fallback` marker, used when the primary is absent or empty (an editor Deploy strips unregistered tab-node fields, WP tab v4.12.8 lesson).
 
@@ -69,26 +87,22 @@ No configuration is needed on an instance whose Admin API answers unauthenticate
 - `FM_ADMIN_BASE` (default `http://127.0.0.1:1880`)
 - `FM_ADMIN_USER`, `FM_ADMIN_PASS`
 
-## Trust model and the phase 3 plan
+## Trust model
 
-The manager can now act in exactly two scoped ways: per-flow update buttons that reuse each flow's own updater, and a self-update that may only replace `fm.*` nodes validated against this repo. Everything else stays read-only. For the future:
-
-- **Allowlist tiers for install (phase 3):** only flows from `MikeyMan83/*` GitHub repos by default; an explicit per-repo opt-in for anything else.
-- **Verified source:** every flow is fetched from a pinned repo and file path; the installed commit SHA is recorded at update time so the report can always say exactly what is running.
-- **Removal is a computed status, not a promise:** a flow is *clean* if fully contained in its own tab, *declared* if it owns foreign nodes it says it owns, and *entangled-undeclared* if wires cross into other tabs without a declaration. Only clean and declared flows are ever eligible for removal; the removal contract lives in the repo (manifest), verified against the live graph before acting.
-- **Phase 3 (install/remove):** the registry grows into a manifest per flow (repo, files, tab ids, ownership declaration, entry points); install = import + verify, remove = verify-then-strip.
+The manager acts in exactly these scoped ways: per-row update buttons that reuse each flow's own updater, a self-update that may only replace `fm.*` nodes validated against this repo, row-local removal that verifies ownership before stripping, an install path for the WP update tab pinned to its repo, and the token-gated backup/download endpoints. Everything else stays read-only. Every fetch is pinned to a known repo, and the update buttons never carry credentials: admin login (if needed) happens inside each flow's own updater.
 
 ## Tests
 
 ```
-node test/harness.js    # structural + logic checks (tab, registry, brain, verfn)
+node test/harness.js    # structural + logic checks (tab, registry, brain, verfn, removal, install)
 node test/check-sim.js  # end-to-end mocked-HTTP walks: full check + full self-update
+node test/wp-harness.js # the Backup & admin chain (backup, download, restore, reset)
 ```
 
 ## Files
 
-- `flow-manager-tab.json` — the Node-RED tab (21 nodes, `fm.*` namespace, tab id `fm.tab.0001`).
+- `flow-manager-tab.json` — the Node-RED tab (102 nodes, `fm.*` namespace, tab id `fm.tab.0001`).
 - `flows.json` — the registry: watched flows + installed-version markers.
 - `version.json` — manager version (the tab node's `info` field carries the same version; the self-update compares the two).
-- `test/harness.js`, `test/check-sim.js` — test suites.
+- `test/harness.js`, `test/check-sim.js`, `test/wp-harness.js` — test suites.
 - `CHANGELOG.md` — history.

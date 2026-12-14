@@ -1,3 +1,7 @@
+## Docs: README rewritten for the 0.5.x tab (no version bump, 14 Dec 2026)
+
+The README still described the 21-node v0.2.0 era (plain [Update ...] buttons, a 5-flow registry, removal as a phase-3 plan). Rewritten against the actual v0.5.13 tab: 102 nodes, the three groups (Flows, Backup & admin, Machine history), state-aware row buttons (Update / Re-install / Install), the trashcan arm+confirm removal, the six-flow registry (incl. HeishaMoNR, MAX_LINES = 6, the changelog-node marker), the backup/download/restore chain, the persistent machine history with [Download logs], and all three test files. No flow change: only README.md and this CHANGELOG were touched.
+
 ## [0.5.13] - 2026-12-14
 ### Removed
 - The [Confirm removal] button in Backup & admin. Since v0.5.4 the same trashcan that armed a removal confirms it on its second press, every removal starts at a row trashcan, and the round trip is live-proven. The old v0.4.0 two-button pattern (arm + shared confirm) is now fully retired; Backup & admin ends with [Reset stuck machines].
