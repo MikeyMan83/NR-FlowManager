@@ -1,4 +1,4 @@
 {
-  "version": "0.5.13",
-  "notes": "Michael's follow-up on the confirm buttons: \"Confirm tab removal is obsolete as confirmed multiple times now?\" - correct. Since v0.5.4 pressing the same trashcan again confirms the armed removal, every removal starts at a row trashcan, and the round trip is live-proven. [Confirm removal] is retired; Backup & admin now ends with [Reset stuck machines]. The removal machine itself (verify-first, snapshot, atomic deploy) is unchanged."
+  "version": "0.5.14",
+  "notes": "Michael's live review of the machine history: the repo-scan progress line 'Checking HeishaMoNR (4/6)... (repo scan)' landed in the history - the v0.5.9 filter only skipped lines ending in '...' and the suffix defeated it. fm.log now also skips the per-flow 'Checking X (n/m)' progress family, so a check leaves exactly one summary line again. No machine logic changed."
 }

@@ -50,7 +50,7 @@ Borrowed from the proven HeishamonNR-update-tab machinery, namespaced to this ta
 ### Machine log and Machine history
 
 - The single-line **Machine log** (bottom of the Flows group) shows the latest machine message.
-- The **Machine history** group at the bottom of the tab shows the last 20 events from every machine (check, self-update, install, removal, HeishaMoNR one-tap, backup, restore) plus the boot verdicts, timestamped, newest first. It is persisted in the flow `file` store, so it survives redeploys **and** restarts.
+- The **Machine history** group at the bottom of the tab shows the last 20 events from every machine (check, self-update, install, removal, HeishaMoNR one-tap, backup, restore) plus the boot verdicts, timestamped, newest first. Only real events land there - transient progress lines (e.g. `Checking HeishaMoNR (4/6)`) are filtered out. It is persisted in the flow `file` store, so it survives redeploys **and** restarts.
 - **[Download logs]**: client-side download of the history as a dated text file (`machine-log-<yyyymmdd-hhmm>.txt`), straight from the browser window, no server roundtrip.
 
 While any machine runs, the other buttons refuse with a clear message instead of interleaving.

@@ -1,3 +1,9 @@
+## [0.5.14] - 2026-12-15
+### Fixed
+- **Machine history filter leak (live-found by Michael).** The v0.5.9 skip rule only dropped status lines ending in '...'; the HeishaMoNR repo-scan progress line "Checking HeishaMoNR (4/6)... (repo scan)" carries a suffix after the ellipsis and therefore landed in the history as chatter (two stray lines per check). fm.log now also skips the whole per-flow "Checking X (n/m)" progress family, suffix or not - a check leaves exactly one summary line ("Checked 6 flow(s): ...") again. No machine logic touched: brain, verfn, self-update, install, removal and the fm.wp cluster are byte-identical; node count stays 102.
+### Verified
+- test/harness.js 979 -> 980 (25 live 0.5.13-sites swept, 5 historical mentions intact; new behavioral check: progress with a "(repo scan)" suffix is not logged). test/check-sim.js 278/0 (15-sites sweep, the historical P-pin intact). test/wp-harness.js untouched.
+
 ## Docs: README rewritten for the 0.5.x tab (no version bump, 14 Dec 2026)
 
 The README still described the 21-node v0.2.0 era (plain [Update ...] buttons, a 5-flow registry, removal as a phase-3 plan). Rewritten against the actual v0.5.13 tab: 102 nodes, the three groups (Flows, Backup & admin, Machine history), state-aware row buttons (Update / Re-install / Install), the trashcan arm+confirm removal, the six-flow registry (incl. HeishaMoNR, MAX_LINES = 6, the changelog-node marker), the backup/download/restore chain, the persistent machine history with [Download logs], and all three test files. No flow change: only README.md and this CHANGELOG were touched.
