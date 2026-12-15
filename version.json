@@ -1,4 +1,4 @@
 {
-  "version": "0.5.14",
-  "notes": "Michael's live review of the machine history: the repo-scan progress line 'Checking HeishaMoNR (4/6)... (repo scan)' landed in the history - the v0.5.9 filter only skipped lines ending in '...' and the suffix defeated it. fm.log now also skips the per-flow 'Checking X (n/m)' progress family, so a check leaves exactly one summary line again. No machine logic changed."
+  "version": "0.5.15",
+  "notes": "Two live findings from the 15-12 10:06 ride: (1) the deploy 200/204 response landed just before the full-deploy restart, the branch cleared the pending marker and its verdict emit died with the restart - a successful self-update with zero trace. The branch now stays silent and never touches the marker; fm.verfn owns the verdict at boot (single source, same path as a swallowed response). (2) Michael wants a check at every boot: a new boot inject starts the check machine ~30 s after every start, silently (no toasts via fm.toast.gate; a failed boot check keeps the last good report; any machine in flight skips it without a trace) - the report now refreshes itself after every deploy ride."
 }

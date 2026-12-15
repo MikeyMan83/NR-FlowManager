@@ -1,6 +1,6 @@
 # NR-FlowManager
 
-A flow manager for Node-RED on its own **Flow manager** dashboard tab (`fm.*` namespace, 102 nodes). One **[Check all flows]** button shows, for every watched flow, the installed version versus the remote version plus a summary. Each row gets a state-aware **update button** (Update / Re-install / Install) that drives that flow's own updater, and a **🗑 trashcan** that removes the flow from the instance (arm, then press the same trashcan again to confirm). The tab also carries a **Backup & admin** group (settings backup, flow export, restore) and a persistent **machine history** with a **[Download logs]** button, and it updates itself like the flows it watches.
+A flow manager for Node-RED on its own **Flow manager** dashboard tab (`fm.*` namespace, 104 nodes). One **[Check all flows]** button shows, for every watched flow, the installed version versus the remote version plus a summary. Each row gets a state-aware **update button** (Update / Re-install / Install) that drives that flow's own updater, and a **🗑 trashcan** that removes the flow from the instance (arm, then press the same trashcan again to confirm). The tab also carries a **Backup & admin** group (settings backup, flow export, restore) and a persistent **machine history** with a **[Download logs]** button, and it updates itself like the flows it watches.
 
 Patterned after the self-updating tabs already running on the same instance (NR-Somfy, NR-Climate, HeishamonNR-update-tab) and deliberately built the same way: an id-stable, merge-safe tab that no existing updater can touch.
 
@@ -19,6 +19,8 @@ The instance has several flows that update themselves from GitHub, each with its
 3. Makes **one read-only `GET /flows`** against the local Node-RED Admin API (loopback by default) and extracts each installed version via its marker.
 4. Reports one line per flow (`<remote> · up to date`, `<remote> · UPDATE AVAILABLE`, `<remote> · not found in live flows`, or the error), plus a summary like `Checked 6 flow(s): 1 update(s) available · checked 10-12 21:14.` (the stamp is local host time). The registry order is the display order (entry i reports on status line i; MAX_LINES = 6).
 5. Persists the last report in the flow `file` store (`FM_lastCheck`): it survives flow redeploys **and** Node-RED restarts (boot restores it).
+
+**Automatic boot check (v0.5.15):** ~30 s after every boot (a Node-RED restart or any deploy ride) the same check runs silently: the dashboard lines and the status line refresh and the machine history gains one summary line, but nothing toasts (`fm.brain` tags the statuses `_fmSilent` and `fm.toast.gate` drops them). If any machine is in flight the boot check skips without a trace, and a failed boot check never overwrites the last good report (one event line says so). The report therefore refreshes itself after every ride; the "[Check all flows] after a ride" ritual is retired.
 
 The check never POSTs to `/flows` and never deploys. Its only POST is `/auth/token`, and only if the instance enforces adminAuth.
 
@@ -50,7 +52,7 @@ Borrowed from the proven HeishamonNR-update-tab machinery, namespaced to this ta
 ### Machine log and Machine history
 
 - The single-line **Machine log** (bottom of the Flows group) shows the latest machine message.
-- The **Machine history** group at the bottom of the tab shows the last 20 events from every machine (check, self-update, install, removal, HeishaMoNR one-tap, backup, restore) plus the boot verdicts, timestamped, newest first. Only real events land there - transient progress lines (e.g. `Checking HeishaMoNR (4/6)`) are filtered out. It is persisted in the flow `file` store, so it survives redeploys **and** restarts.
+- The **Machine history** group at the bottom of the tab shows the last 20 events from every machine (check, self-update, install, removal, HeishaMoNR one-tap, backup, restore) plus the boot verdicts, timestamped, newest first. Only real events land there - transient progress lines (e.g. `Checking HeishaMoNR (4/6)`) are filtered out. A self-update's verdict is boot-owned (v0.5.15): the deploy response (when it lands at all) stays silent and the boot restore reports the update exactly once from the pre-deploy marker, so a successful ride always leaves exactly one trace. It is persisted in the flow `file` store, so it survives redeploys **and** restarts.
 - **[Download logs]**: client-side download of the history as a dated text file (`machine-log-<yyyymmdd-hhmm>.txt`), straight from the browser window, no server roundtrip.
 
 While any machine runs, the other buttons refuse with a clear message instead of interleaving.
@@ -101,7 +103,7 @@ node test/wp-harness.js # the Backup & admin chain (backup, download, restore, r
 
 ## Files
 
-- `flow-manager-tab.json` — the Node-RED tab (102 nodes, `fm.*` namespace, tab id `fm.tab.0001`).
+- `flow-manager-tab.json` — the Node-RED tab (104 nodes, `fm.*` namespace, tab id `fm.tab.0001`).
 - `flows.json` — the registry: watched flows + installed-version markers.
 - `version.json` — manager version (the tab node's `info` field carries the same version; the self-update compares the two).
 - `test/harness.js`, `test/check-sim.js`, `test/wp-harness.js` — test suites.
