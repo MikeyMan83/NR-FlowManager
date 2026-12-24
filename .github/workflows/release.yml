@@ -32,15 +32,17 @@ jobs:
 
       - name: Skip if this version was already released
         id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if git ls-remote --tags origin "refs/tags/v${{ steps.meta.outputs.version }}" | grep -q .; then
+          if gh api "repos/${{ github.repository }}/git/ref/tags/v${{ steps.meta.outputs.version }}" >/dev/null 2>&1; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
           else
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Create release with flow assets
-        if: ${{ steps.check.outputs.exists }} == 'false'
+        if: steps.check.outputs.exists == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -52,7 +54,7 @@ jobs:
             flow-manager-tab.json
 
       - name: Verify published release and assets
-        if: ${{ steps.check.outputs.exists }} == 'false'
+        if: steps.check.outputs.exists == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
