@@ -1,4 +1,4 @@
 {
-  "version": "0.5.17",
+ "version":"0.5.17",
   "notes": "Michael's 16-12 review after the 0.5.16 ride: \"the logs give too little for standalone analysis\" - the Machine history said '1 update(s) available' without naming the flow, so even the rider himself had to open the dashboard to see which row it was. The check now names what it counts: every outdated flow logs its own history line ('Update available: Climate update 0.6.21 → 0.6.23.', one message per flow on a new 10th brain output wired to fm.log only), and failed checks carry name + reason in the summary ('1 check(s) failed: HeishaMoNR (repo scan HTTP 403)'). The dashboard lines, the update counter and the ride echo are unchanged."
 }
