@@ -1,0 +1,69 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths: [version.json]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Read version and release notes from version.json
+        id: meta
+        run: |
+          VERSION="$(jq -r '.version // empty' version.json)"
+          if [ -z "$VERSION" ]; then
+            echo "version.json has no version field"
+            exit 1
+          fi
+          jq -r '.notes // ""' version.json > release_notes.md
+          if [ ! -s release_notes.md ]; then
+            echo "See CHANGELOG.md for changes in this version." > release_notes.md
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Skip if this version was already released
+        id: check
+        run: |
+          if git ls-remote --tags origin "refs/tags/v${{ steps.meta.outputs.version }}" | grep -q .; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create release with flow assets
+        if: ${{ steps.check.outputs.exists }} == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v${{ steps.meta.outputs.version }}" \
+            --repo "${{ github.repository }}" \
+            --title "v${{ steps.meta.outputs.version }}" \
+            --notes-file release_notes.md \
+            --latest \
+            flow-manager-tab.json
+
+      - name: Verify published release and assets
+        if: ${{ steps.check.outputs.exists }} == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "v${{ steps.meta.outputs.version }}" \
+            --repo "${{ github.repository }}" \
+            --json isDraft,assets > release.json
+          if [ "$(jq -r .isDraft release.json)" = "true" ]; then
+            echo "Release is still a draft"
+            exit 1
+          fi
+          if [ "$(jq '.assets | length' release.json)" -lt 1 ]; then
+            echo "Release has no assets"
+            exit 1
+          fi
+          jq -r '.assets[].name' release.json
